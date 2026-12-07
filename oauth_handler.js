@@ -268,7 +268,10 @@ const YAHOO_USERINFO_URL = 'https://api.login.yahoo.com/openid/v1/userinfo';
 
 function getYahooClientConfig() {
   const clientId = process.env.YAHOO_CLIENT_ID || 'dj0yJmk9TEZpemZQU1RCb2MxJmQ9WVdrOU9FMXhlWFpMVTA0bWNHbzlNQT09JnM9Y29uc3VtZXJzZWNyZXQmc3Y9MCZ4PTZh';
-  const clientSecret = process.env.YAHOO_CLIENT_SECRET || 'a0e7180f65166bed254da4e5b778471aeed13669';
+  const clientSecret = process.env.YAHOO_CLIENT_SECRET;
+  if (!clientSecret) {
+    throw new Error('YAHOO_CLIENT_SECRET not set in environment');
+  }
   const redirectUri = process.env.YAHOO_REDIRECT_URI || 'http://localhost:8000/auth/yahoo/callback';
   return { clientId, clientSecret, redirectUri };
 }
