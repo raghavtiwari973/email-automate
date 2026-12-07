@@ -2,11 +2,15 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { renderSapconEmail } = require('./template_renderer');
 
 class GeminiAgent {
-  constructor(apiKey = null, modelName = 'gemini-1.5-flash') {
+  constructor(apiKey = null, modelName = null) {
     this.apiKey = apiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
-    this.modelName = modelName;
+    this.modelName = modelName || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
     this.genAI = null;
     this.initClient();
+  }
+
+  getModelCandidates() {
+    return [...new Set([this.modelName, process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'].filter(Boolean))];
   }
 
   initClient() {
@@ -126,7 +130,7 @@ Do NOT output markdown backticks or commentary outside JSON.
     let parsed = null;
 
     if (this.genAI) {
-      const modelsToTry = ['gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
+      const modelsToTry = this.getModelCandidates();
       for (const modelName of modelsToTry) {
         try {
           const model = this.genAI.getGenerativeModel({ model: modelName });
@@ -219,7 +223,7 @@ Do NOT output any markdown backticks outside the JSON.
     let parsed = null;
 
     if (this.genAI) {
-      const modelsToTry = ['gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-1.5-flash'];
+      const modelsToTry = this.getModelCandidates();
       for (const modelName of modelsToTry) {
         try {
           const model = this.genAI.getGenerativeModel({ model: modelName });

@@ -3,16 +3,21 @@
   "version": "1.0.0",
   "description": "SAPCON Instruments Sales Workbench Node.js & Netlify Full-Stack Server",
   "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check db_auth.js && node --check oauth_handler.js && node --check email_reader.js && node --check template_renderer.js && node --check agent_engine.js && node --check sheet_manager.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.0",
-    "cors": "^2.8.5",
+    "@netlify/blobs": "^9.1.6",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "googleapis": "^144.0.0",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.0.0",
     "nodemailer": "^10.2.0",
     "serverless-http": "^4.0.0",
     "sql.js": "^1.15.0",

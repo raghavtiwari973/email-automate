@@ -4,11 +4,16 @@
 !.env.example
 google_credentials.json
 google_token.json
+yahoo_token.json
 
 # Local Databases and storage
 *.db
 *.sqlite
 *.sqlite3
+
+# Lead data / PII exports
+leads.csv
+tracking.csv
 
 # Node.js
 node_modules/

@@ -45,8 +45,39 @@ function extractPayloadBody(payload) {
   return { plainText: plainText.trim(), htmlContent: htmlContent.trim() };
 }
 
+/**
+ * Basic allow-list sanitizer for remote email HTML. Removes active content
+ * (scripts, frames, forms, event handlers, javascript: URLs) so the frontend
+ * can render it inside a sandboxed iframe without handing over the origin.
+ */
+function sanitizeEmailHtml(html) {
+  if (!html) return '';
+  let out = String(html);
+  // Drop entire dangerous elements, including their contents.
+  out = out.replace(/<(script|style|iframe|object|embed|form|noscript|link|meta|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  // Drop self-closing / unclosed dangerous tags.
+  out = out.replace(/<\/?(script|style|iframe|object|embed|form|noscript|link|meta|base)\b[^>]*>/gi, '');
+  // Remove inline event handlers (onclick=, onerror=, ...).
+  out = out.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  // Remove javascript:/vbscript:/data:text/html URLs in attributes.
+  out = out.replace(/(href|src|action)\s*=\s*("|')?\s*(?:javascript|vbscript|data:text\/html)[^"'>\s]*/gi, '$1="#"');
+  // Remove srcdoc on frames just in case.
+  out = out.replace(/\s+srcdoc\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  return out;
+}
+
+function parseFromHeader(fromHeader) {
+  const raw = String(fromHeader || '').trim();
+  const match = raw.match(/^(?:"?([^"<]*?)"?\s*)?<([^>]+)>/);
+  if (match) {
+    return { name: (match[1] || '').trim(), email: (match[2] || '').trim() };
+  }
+  if (raw.includes('@')) return { name: '', email: raw.replace(/[<>]/g, '').trim() };
+  return { name: raw, email: '' };
+}
+
 async function fetchRecentInboxEmails(limit = 10) {
-  const auth = getCredentials();
+  const auth = await getCredentials();
   if (!auth) {
     return [];
   }
@@ -55,7 +86,7 @@ async function fetchRecentInboxEmails(limit = 10) {
     const gmail = google.gmail({ version: 'v1', auth });
     const listRes = await gmail.users.messages.list({
       userId: 'me',
-      maxResults: limit,
+      maxResults: Math.min(Math.max(Number(limit) || 10, 1), 50),
       q: 'category:primary OR label:INBOX',
     });
 
@@ -75,6 +106,8 @@ async function fetchRecentInboxEmails(limit = 10) {
         let subject = '';
         let date = '';
         let messageId = '';
+        let inReplyTo = '';
+        let references = '';
 
         for (const h of headers) {
           const name = h.name.toLowerCase();
@@ -82,20 +115,31 @@ async function fetchRecentInboxEmails(limit = 10) {
           else if (name === 'subject') subject = h.value;
           else if (name === 'date') date = h.value;
           else if (name === 'message-id') messageId = h.value;
+          else if (name === 'in-reply-to') inReplyTo = h.value;
+          else if (name === 'references') references = h.value;
         }
 
         const { plainText, htmlContent } = extractPayloadBody(msgRes.data.payload);
+        const parsedFrom = parseFromHeader(from);
+        const snippet = msgRes.data.snippet || '';
+        const preview = (plainText || snippet || '').replace(/\s+/g, ' ').trim().slice(0, 240);
 
         results.push({
           id: item.id,
           threadId: item.threadId,
+          thread_id: item.threadId,
           message_id: messageId,
+          in_reply_to: inReplyTo || messageId,
+          references: references || [inReplyTo, messageId].filter(Boolean).join(' '),
           from,
+          from_name: parsedFrom.name,
+          from_email: parsedFrom.email,
           subject: subject || '(No Subject)',
           date,
-          snippet: msgRes.data.snippet || '',
-          body: plainText || msgRes.data.snippet || '',
-          html: htmlContent,
+          snippet,
+          preview,
+          body: plainText || snippet || '',
+          html: sanitizeEmailHtml(htmlContent),
         });
       } catch (err) {
         console.warn(`Error fetching email detail for ${item.id}:`, err.message);
@@ -111,4 +155,6 @@ async function fetchRecentInboxEmails(limit = 10) {
 
 module.exports = {
   fetchRecentInboxEmails,
+  sanitizeEmailHtml,
+  parseFromHeader,
 };

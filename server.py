@@ -39,12 +39,17 @@ DEFAULT_EXCEL = ROOT / "leads.xlsx"
 
 app = FastAPI(title="Sapcon AI Multi-Task & Mail Queue Workflow")
 
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("APP_ORIGIN", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins or ["http://localhost:8000", "http://127.0.0.1:8000"],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
@@ -84,7 +89,7 @@ def get_company_profile():
         "company_name": "SAPCON Instruments Pvt. Ltd.",
         "sender_name": "Elvis Joseph",
         "sender_designation": "Regional Manager – South India Sales",
-        "sender_email": "krishnadas199227@gmail.com",
+        "sender_email": os.getenv("SENDER_EMAIL", ""),
         "company_website": "https://www.sapconinstruments.com",
         "sender_phone": "8871428228 / 0731-4757576, 75",
         "call_to_action": "Are you open for a quick 10-minute call this week to explore this?"
@@ -93,7 +98,10 @@ def get_company_profile():
 
 def get_agent():
     env_cfg = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
-    return GeminiAgent(api_key=env_cfg.get("GEMINI_API_KEY"), model_name="gemini-flash-lite-latest"), env_cfg
+    return GeminiAgent(
+        api_key=env_cfg.get("GEMINI_API_KEY"),
+        model_name=env_cfg.get("GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or None,
+    ), env_cfg
 
 
 def dispatch_email(to_email: str, subject: str, body: str) -> tuple[bool, str]:

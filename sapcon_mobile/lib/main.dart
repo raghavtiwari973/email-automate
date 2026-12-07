@@ -98,7 +98,7 @@ class _SplashScreenState extends State<SplashScreen> {
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 500),
           pageBuilder: (_, __, ___) => MainNavigationScaffold(
-            userEmail: auth['email'] ?? 'raghavtiwari972003@gmail.com',
+            userEmail: auth['email'] ?? '',
           ),
           transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
         ),
@@ -346,11 +346,9 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   Future<void> _handleGoogleLogin() async {
     setState(() => _isLoading = true);
     try {
-      // 1. First fetch direct Google OAuth consent URL from server
-      String? targetUrl = await ApiService.getGoogleLoginUrl();
-      // Fallback to /auth/login redirect endpoint if direct URL not returned
-      targetUrl ??= '${ApiService.baseUrl}/auth/login';
-
+      // Launch the server's login endpoint directly. This lets the browser
+      // receive the OAuth state cookie before Google redirects back.
+      final targetUrl = '${ApiService.baseUrl}/auth/login';
       final uri = Uri.parse(targetUrl);
       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {
@@ -580,11 +578,9 @@ class _SignUpScreenState extends State<SignUpScreen> with WidgetsBindingObserver
   Future<void> _handleGoogleLogin() async {
     setState(() => _isLoading = true);
     try {
-      // 1. First fetch direct Google OAuth consent URL from server
-      String? targetUrl = await ApiService.getGoogleLoginUrl();
-      // Fallback to /auth/login redirect endpoint if direct URL not returned
-      targetUrl ??= '${ApiService.baseUrl}/auth/login';
-
+      // Launch the server's login endpoint directly. This lets the browser
+      // receive the OAuth state cookie before Google redirects back.
+      final targetUrl = '${ApiService.baseUrl}/auth/login';
       final uri = Uri.parse(targetUrl);
       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {

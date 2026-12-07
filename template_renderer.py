@@ -69,6 +69,13 @@ def get_product_url(product_name: str) -> str:
     return SAPCON_PRODUCT_LINKS["default"]
 
 
+def escape_html(value: Any) -> str:
+    """Escape untrusted text before interpolating it into HTML."""
+    from html import escape
+
+    return escape("" if value is None else str(value), quote=True)
+
+
 def render_sapcon_email(
     recipient_name: str,
     product_name: str,
@@ -117,14 +124,19 @@ def render_sapcon_email(
     if not application_note:
         application_note = "Solids-Liquid Applications"
 
+    safe_url = escape_html(product_url)
+    safe_product = escape_html(product_name)
+    safe_application = escape_html(application_note)
+    lead_in = "Please find attached" if include_flyer else "Please find below"
     product_intro = (
-        f'Please find attached our product details featuring the '
-        f'<a href="{product_url}" target="_blank" style="color:#0f2c59; font-weight:700; text-decoration:underline;">'
-        f'{product_name}</a> for {application_note}.'
+        f'{lead_in} our product details featuring the '
+        f'<a href="{safe_url}" target="_blank" style="color:#0f2c59; font-weight:700; text-decoration:underline;">'
+        f'{safe_product}</a> for {safe_application}.'
     )
 
     pitch_html = (
-        f'<p style="margin:12pt 0; line-height:1.5; color:#2d3748;">{personalized_pitch}</p>'
+        f'<p style="margin:12pt 0; line-height:1.5; color:#2d3748;">'
+        f'{escape_html(personalized_pitch).replace(chr(10), "<br>")}</p>'
         if personalized_pitch else ""
     )
 
@@ -132,8 +144,8 @@ def render_sapcon_email(
     if include_flyer:
         flyer_html = f"""
     <div class="product-image-wrap" style="background-color:#ffffff; padding:12pt 20pt 16pt 20pt; text-align:center;">
-      <a href="{product_url}" target="_blank">
-        <img src="{img_product}" alt="{product_name}" style="max-width:520px; width:100%; height:auto; border-radius:6px; border:1px solid #edf2f7; display:inline-block;">
+      <a href="{safe_url}" target="_blank">
+        <img src="{escape_html(img_product)}" alt="{safe_product}" style="max-width:520px; width:100%; height:auto; border-radius:6px; border:1px solid #edf2f7; display:inline-block;">
       </a>
     </div>
 """
@@ -143,8 +155,8 @@ def render_sapcon_email(
     <div style="padding:4pt 24pt 16pt 24pt;">
       <div style="background-color:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #0f2c59; border-radius:6px; padding:12px 18px;">
         <span style="font-size:10pt; color:#4a5568;">Recommended Product:</span>
-        <strong style="font-size:11pt; color:#0f2c59; display:block; margin:2px 0 6px 0;">{product_name}</strong>
-        <a href="{product_url}" target="_blank" style="display:inline-block; font-size:9.5pt; font-weight:700; color:#0f2c59; text-decoration:underline;">
+        <strong style="font-size:11pt; color:#0f2c59; display:block; margin:2px 0 6px 0;">{safe_product}</strong>
+        <a href="{safe_url}" target="_blank" style="display:inline-block; font-size:9.5pt; font-weight:700; color:#0f2c59; text-decoration:underline;">
           View Technical Specifications on SAPCON &rarr;
         </a>
       </div>
@@ -255,7 +267,7 @@ def render_sapcon_email(
 <body>
   <div class="email-container">
     <div class="email-body">
-      <p>{salutation}</p>
+      <p>{escape_html(salutation)}</p>
       <p>Greetings from <strong>SAPCON Instruments Pvt. Ltd.</strong></p>
       <p style="margin-top:12pt;">{product_intro}</p>
       {pitch_html}
@@ -269,16 +281,16 @@ def render_sapcon_email(
       <table class="sig-table">
         <tr>
           <td class="sig-logo-td">
-            <img src="{img_logo}" alt="SAPCON Instruments Official Logo">
+            <img src="{escape_html(img_logo)}" alt="SAPCON Instruments Official Logo">
           </td>
           <td class="sig-info-td">
             <div class="sig-thanks">Thanks &amp; Regards,</div>
-            <div class="sig-name">{s_name}</div>
-            <div class="sig-desig">{s_desig}</div>
+            <div class="sig-name">{escape_html(s_name)}</div>
+            <div class="sig-desig">{escape_html(s_desig)}</div>
             <div class="sig-company">SAPCON Instruments Pvt. Ltd.</div>
             <div class="sig-contact">
-              P: {s_phone}<br>
-              W: <a href="{s_web_url}" class="sig-link" target="_blank">{s_web}</a>
+              P: {escape_html(s_phone)}<br>
+              W: <a href="{escape_html(s_web_url)}" class="sig-link" target="_blank">{escape_html(s_web)}</a>
             </div>
           </td>
         </tr>

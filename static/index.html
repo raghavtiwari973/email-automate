@@ -1607,7 +1607,7 @@
                             <div class="inquiry-body-view" id="detailBody">
                                 Full message body content...
                             </div>
-                            <iframe class="inquiry-body-iframe" id="detailBodyIframe"></iframe>
+                            <iframe class="inquiry-body-iframe" id="detailBodyIframe" sandbox="allow-same-origin"></iframe>
 
                             <!-- Technical Response Editor Area -->
                             <div class="reply-composer-card" id="replyComposerCard" style="display:none;">
@@ -1687,7 +1687,7 @@
                         </div>
                     </div>
                     <div id="modalPreviewWrap" style="height:440px; border:1px solid var(--border-mid); border-radius:var(--radius-md); overflow:hidden;">
-                        <iframe id="modalPreviewFrame" style="width:100%; height:100%; border:none;"></iframe>
+                        <iframe id="modalPreviewFrame" sandbox="allow-same-origin" style="width:100%; height:100%; border:none;"></iframe>
                     </div>
                     <div id="modalCodeWrap" style="display:none;">
                         <textarea class="form-control" id="modalBodyTextarea" rows="18" style="font-family:'JetBrains Mono', monospace; font-size:12px;" oninput="syncModalIframe()"></textarea>
@@ -1907,6 +1907,7 @@
                     showToast('Welcome back, ' + (data.user.name || data.user.email) + '!');
                     closeAuthModal();
                     checkAuthentication();
+                    loadQueueData();
                 } else {
                     alert('Sign In Failed: ' + (data.detail || data.message || 'Check your credentials'));
                 }
@@ -1950,6 +1951,7 @@
                     showToast('Account registered successfully! Welcome, ' + data.user.name);
                     closeAuthModal();
                     checkAuthentication();
+                    loadQueueData();
                 } else {
                     alert('Sign Up Failed: ' + (data.detail || data.message || 'Could not register'));
                 }
@@ -1985,9 +1987,10 @@
                     isUserAuthenticated = true;
                 }
 
-                if (storedUser && storedUser.email) {
-                    if (!userEmailAddress) userEmailAddress = storedUser.email;
-                    isUserAuthenticated = true;
+                // localStorage only provides a display name; the server session
+                // is what actually grants access to the workbench.
+                if (storedUser && storedUser.email && !userEmailAddress) {
+                    userEmailAddress = storedUser.email;
                 }
 
                 if (storedUser) {
@@ -2017,7 +2020,8 @@
                 await fetch('/auth/logout', { method: 'POST' });
                 localStorage.removeItem('sapcon_user');
                 showToast('Signed out of session and Google Account.');
-                checkAuthentication();
+                // Full reload clears cached leads/drafts from the page.
+                setTimeout(() => location.reload(), 400);
             } catch (err) {
                 console.error(err);
             }
@@ -2057,6 +2061,10 @@
         // SCREEN 1: OUTBOX DRAFTS WORKSPACE
         // ──────────────────────────────────────────────
         async function loadQueueData() {
+            if (!isUserAuthenticated) {
+                showToast('Sign in with Yahoo to view the queue.', 'warning');
+                return;
+            }
             try {
                 const res = await fetch('/api/queue');
                 const data = await res.json();
@@ -2065,9 +2073,11 @@
                     renderDraftsTable(currentQueue);
                     updateMetrics(data.metrics || {});
                     renderBatchJobStatus(data.job_status);
+                } else {
+                    showToast('Queue load failed: ' + (data.detail || 'Unknown error'), 'error');
                 }
             } catch (err) {
-                console.error('Failed to load queue:', err);
+                showToast('Queue load error: ' + err.message, 'error');
             }
         }
 
@@ -2241,11 +2251,9 @@
         function syncModalIframe() {
             const code = document.getElementById('modalBodyTextarea').value;
             const iframe = document.getElementById('modalPreviewFrame');
-            if (iframe && iframe.contentWindow) {
-                const doc = iframe.contentWindow.document;
-                doc.open();
-                doc.write(code);
-                doc.close();
+            if (iframe) {
+                // srcdoc + sandbox keeps the preview isolated from the app origin.
+                iframe.srcdoc = code;
             }
         }
 
@@ -2330,20 +2338,31 @@
 
         async function checkBatchProgress() {
             try {
+                if (!isUserAuthenticated) {
+                    return;
+                }
                 const res = await fetch('/api/queue');
                 const data = await res.json();
-                if (data.job_status && data.job_status.is_processing) {
-                    renderBatchJobStatus(data.job_status);
-                    currentQueue = data.queue || [];
-                    renderDraftsTable(currentQueue);
-                } else {
-                    const banner = document.getElementById('batchProgressBar');
-                    if (banner && banner.style.display === 'block') {
-                        banner.style.display = 'none';
-                        loadQueueData();
+                if (data.success) {
+                    if (data.job_status && data.job_status.is_processing) {
+                        renderBatchJobStatus(data.job_status);
+                        currentQueue = data.queue || [];
+                        renderDraftsTable(currentQueue);
+                    } else {
+                        const banner = document.getElementById('batchProgressBar');
+                        if (banner && banner.style.display === 'block') {
+                            banner.style.display = 'none';
+                            loadQueueData();
+                        }
                     }
+                } else {
+                    showToast('Queue check failed: ' + (data.detail || 'Unknown error'), 'error');
                 }
-            } catch (e) {}
+            } catch (err) {
+                // silently skip when not authenticated; will resume on next DOMContentLoaded
+                if (!isUserAuthenticated) return;
+                showToast('Queue check error: ' + err.message, 'error');
+            }
         }
 
         // ──────────────────────────────────────────────
@@ -2485,7 +2504,7 @@
                     document.getElementById('emailPreviewWorkspace').style.display = 'none';
                 }
             } catch (err) {
-                listWrap.innerHTML = `<div style="padding:20px; text-align:center; color:var(--status-error); font-size:13px;">Failed to fetch inbox: ${err.message}</div>`;
+                listWrap.innerHTML = `<div style="padding:20px; text-align:center; color:var(--status-error); font-size:13px;">Failed to fetch inbox: ${escapeHtml(err.message)}</div>`;
             }
         }
 
@@ -2509,10 +2528,8 @@
                 bodyEl.style.display = 'none';
                 iframeEl.style.display = 'block';
 
-                const doc = iframeEl.contentWindow.document;
-                doc.open();
-                doc.write(selectedInboxMsg.html);
-                doc.close();
+                // srcdoc + sandbox isolates remote email HTML from the app origin.
+                iframeEl.srcdoc = selectedInboxMsg.html;
             } else {
                 htmlBtn.classList.remove('btn-action-primary');
                 htmlBtn.classList.add('btn-action-secondary');
@@ -2617,6 +2634,8 @@
             fd.append('subject', subj);
             fd.append('body', body);
             fd.append('in_reply_to', selectedInboxMsg.message_id || '');
+            fd.append('thread_id', selectedInboxMsg.thread_id || '');
+            fd.append('references', selectedInboxMsg.references || '');
 
             showToast(`Dispatching reply to ${toEmail}…`);
 

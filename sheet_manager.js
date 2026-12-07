@@ -93,14 +93,27 @@ function saveDataFile(rows, filePath) {
     const worksheet = xlsx.utils.json_to_sheet(rows);
     const workbook = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(workbook, worksheet, 'Leads');
+    const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+    const writeAtomic = (targetPath) => {
+      const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpPath, buffer);
+      try {
+        fs.renameSync(tmpPath, targetPath);
+      } catch (_) {
+        // Windows may refuse to replace an existing file; fall back to copy.
+        fs.copyFileSync(tmpPath, targetPath);
+        try { fs.unlinkSync(tmpPath); } catch (_) {}
+      }
+    };
 
     // First attempt to write to effective path (handles Netlify /tmp)
     const effPath = getEffectivePath(filePath);
     try {
-      xlsx.writeFile(workbook, effPath);
+      writeAtomic(effPath);
     } catch (writeErr) {
       if (effPath !== filePath) {
-        xlsx.writeFile(workbook, filePath);
+        writeAtomic(filePath);
       } else {
         throw writeErr;
       }

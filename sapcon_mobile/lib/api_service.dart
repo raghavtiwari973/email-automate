@@ -5,21 +5,26 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 class ApiService {
-  // Primary host IP of this machine on the LAN
-  static const String lanHost = '10.130.173.220';
+  // Override at build time, e.g.:
+  //   flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
+  //   flutter build apk --dart-define=API_BASE_URL=https://your-site.netlify.app
+  static const String _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  // Host used for the Android emulator by default (10.0.2.2 maps to the host
+  // machine). Physical devices must pass API_BASE_URL with the machine's LAN IP.
+  static const String defaultAndroidHost = '10.0.2.2';
 
   // Intelligently resolve the backend URL depending on the running environment:
-  // - Android emulator: 10.0.2.2
-  // - Physical Android phone / local network: 10.130.173.220
+  // - Explicit API_BASE_URL always wins.
+  // - Android: 10.0.2.2 (emulator) unless overridden.
   // - Web / Windows desktop: 127.0.0.1
   static String get baseUrl {
-    if (kIsWeb) return 'http://127.0.0.1:8000';
-    try {
-      if (Platform.isAndroid) {
-        // Use LAN IP so physical devices on Wi-Fi and emulators can both reach the server
-        return 'http://$lanHost:8000';
-      }
-    } catch (_) {}
+    if (_configuredBaseUrl.isNotEmpty) return _configuredBaseUrl;
+    if (!kIsWeb) {
+      try {
+        if (Platform.isAndroid) return 'http://$defaultAndroidHost:8000';
+      } catch (_) {}
+    }
     return 'http://127.0.0.1:8000';
   }
 

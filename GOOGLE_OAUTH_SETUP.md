@@ -56,20 +56,24 @@
    ```
    google_credentials.json
    ```
-3. Place it in the project root folder:
+3. Place it in the project root folder (next to `server.js`):
    ```
-   c:\Users\rt191\Music\ollama-work-flow\google_credentials.json
+   google_credentials.json
    ```
+   Alternatively set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
 
 ---
 
 ### Step 6: Use the App
 
-1. Start the server: `python -m uvicorn server:app --host 0.0.0.0 --port 8000`
+1. Install dependencies and start the server: `npm install` then `npm start`
 2. Open: [http://localhost:8000](http://localhost:8000)
 3. Click **"Sign in with Google"** in the top bar
 4. Authorize the app with your Google account
 5. You're connected — now upload leads and send emails!
+
+On a hosted deployment, set `REDIRECT_URI=https://your-domain/auth/callback` and
+register the same URL in the Google Cloud Console.
 
 ---
 

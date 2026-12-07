@@ -1,14 +1,13 @@
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const multer = require('multer');
 require('dotenv').config();
 
 const {
   identifyColumns,
   loadDataFile,
-  saveDataFile,
   ensureWorkflowColumns,
 } = require('./sheet_manager');
 
@@ -37,7 +36,14 @@ const {
   authenticateUser,
   getUserByEmail,
   upsertGoogleUser,
+  createSession,
+  getSessionUser,
+  destroySession,
+  setSetting,
+  getSetting,
   getAllLeads,
+  getLeadById,
+  getQueueLeads,
   insertLead,
   updateLeadStatus,
   updateLeadContent,
@@ -50,12 +56,49 @@ const PROFILE_PATH = path.join(ROOT, 'company_profile.json');
 const DEFAULT_EXCEL = isServerlessEnv ? path.join('/tmp', 'leads.xlsx') : path.join(ROOT, 'leads.xlsx');
 const PORT = process.env.PORT || 8000;
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SESSION_COOKIE = 'sapcon_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+
 const app = express();
 
-// Middlewares
-app.use(cors());
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+// ──────────────────────────────────────────────
+// Middleware
+// ──────────────────────────────────────────────
+
+// Restrict cross-origin access to configured origins or the same host.
+const allowedOrigins = (process.env.APP_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    let sameHost = false;
+    try {
+      sameHost = new URL(origin).host === host;
+    } catch (_) {}
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    const allowed = allowedOrigins.length > 0
+      ? allowedOrigins.includes(origin)
+      : sameHost || isLocal;
+
+    if (allowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    }
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Netlify functions rewrite support (strip /.netlify/functions/server prefix if present)
 app.use((req, res, next) => {
@@ -67,16 +110,161 @@ app.use((req, res, next) => {
 
 // Static Mounts
 app.use('/static', express.static(path.join(ROOT, 'static')));
-app.use('/images', express.static(path.join(ROOT, 'images')));
-if (fs.existsSync(path.join(ROOT, 'dist'))) {
-  app.use('/dist', express.static(path.join(ROOT, 'dist')));
+// Prefer the published copy so local runs match what Netlify serves.
+const IMAGES_DIR = fs.existsSync(path.join(ROOT, 'static', 'images'))
+  ? path.join(ROOT, 'static', 'images')
+  : path.join(ROOT, 'images');
+app.use('/images', express.static(IMAGES_DIR));
+
+// Multer memory storage for uploads (bounded to prevent memory exhaustion)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+});
+
+// ──────────────────────────────────────────────
+// Helpers
+// ──────────────────────────────────────────────
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (m) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[m]));
 }
 
-// Multer memory storage for uploads
-const upload = multer({ storage: multer.memoryStorage() });
+function parseCookies(header) {
+  const out = {};
+  String(header || '')
+    .split(';')
+    .forEach((pair) => {
+      const idx = pair.indexOf('=');
+      if (idx === -1) return;
+      const key = pair.slice(0, idx).trim();
+      const val = pair.slice(idx + 1).trim();
+      if (key) out[key] = decodeURIComponent(val);
+    });
+  return out;
+}
 
-// Global In-Memory Draft Queue & Processing State
-const draftQueueCache = {};
+function getSessionToken(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[SESSION_COOKIE]) return cookies[SESSION_COOKIE];
+  const auth = req.headers.authorization || '';
+  if (auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim();
+  return null;
+}
+
+function setSessionCookie(res, token) {
+  const secure = process.env.NODE_ENV === 'production' || isServerlessEnv;
+  const parts = [
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${SESSION_TTL_SECONDS}`,
+  ];
+  if (secure) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' || isServerlessEnv;
+  const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  if (secure) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// ── OAuth CSRF protection ──────────────────────────────
+// A random state value is stored in an HttpOnly cookie and echoed back by the
+// provider. The callback only proceeds when both values match.
+const OAUTH_STATE_COOKIE = 'sapcon_oauth_state';
+const OAUTH_STATE_TTL_SECONDS = 600;
+
+function oauthStateCookieParts(maxAge) {
+  const secure = process.env.NODE_ENV === 'production' || isServerlessEnv;
+  const parts = [
+    `${OAUTH_STATE_COOKIE}=`,
+    'Path=/auth',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAge}`,
+  ];
+  if (secure) parts.push('Secure');
+  return parts;
+}
+
+function issueOAuthState(res) {
+  const state = crypto.randomBytes(24).toString('hex');
+  const parts = oauthStateCookieParts(OAUTH_STATE_TTL_SECONDS);
+  parts[0] = `${OAUTH_STATE_COOKIE}=${state}`;
+  res.setHeader('Set-Cookie', parts.join('; '));
+  return state;
+}
+
+function clearOAuthStateCookie(res) {
+  res.append('Set-Cookie', oauthStateCookieParts(0).join('; '));
+}
+
+function isValidOAuthState(req) {
+  const expected = parseCookies(req.headers.cookie)[OAUTH_STATE_COOKIE];
+  const received = String(req.query.state || '');
+  if (!expected || !received || expected.length !== received.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received));
+  } catch (_) {
+    return false;
+  }
+}
+
+function rejectOAuthState(res) {
+  return res.status(400).send(
+    '<h1>Sign-in failed</h1><p>The OAuth state check failed. Please start the sign-in flow again.</p>'
+  );
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = getSessionToken(req);
+    const user = token ? await getSessionUser(token) : null;
+    if (user) {
+      req.user = user;
+      return next();
+    }
+    // Single-user mode: a connected mail account acts as the owner identity.
+    if ((await isAuthenticated()) || (await isYahooAuthenticated())) {
+      return next();
+    }
+    return res.status(401).json({
+      detail: 'AUTH_REQUIRED: Please sign in with your workbench account or connect Yahoo/Google.',
+    });
+  } catch (err) {
+    return res.status(401).json({ detail: 'AUTH_REQUIRED: ' + err.message });
+  }
+}
+
+function isValidEmail(value) {
+  return EMAIL_RE.test(String(value || '').trim());
+}
+
+function nowString() {
+  return new Date().toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+// ──────────────────────────────────────────────
+// Application state
+// ──────────────────────────────────────────────
+
 const batchJobStatus = {
   is_processing: false,
   total: 0,
@@ -84,6 +272,25 @@ const batchJobStatus = {
   current_company: '',
   error: null,
 };
+
+async function persistBatchStatus() {
+  try {
+    await setSetting('batch_job_status', batchJobStatus);
+  } catch (_) {}
+}
+
+async function getBatchStatus() {
+  if (!batchJobStatus.total) {
+    try {
+      const stored = await getSetting('batch_job_status');
+      if (stored) {
+        const parsed = typeof stored === 'string' ? JSON.parse(stored) : stored;
+        Object.assign(batchJobStatus, parsed, { is_processing: false });
+      }
+    } catch (_) {}
+  }
+  return batchJobStatus;
+}
 
 function getCompanyProfile() {
   if (fs.existsSync(PROFILE_PATH)) {
@@ -96,7 +303,7 @@ function getCompanyProfile() {
     company_name: 'SAPCON Instruments Pvt. Ltd.',
     sender_name: 'Elvis Joseph',
     sender_designation: 'Regional Manager – South India Sales',
-    sender_email: 'krishnadas199227@gmail.com',
+    sender_email: process.env.SENDER_EMAIL || '',
     company_website: 'https://www.sapconinstruments.com',
     sender_phone: '8871428228 / 0731-4757576, 75',
     call_to_action: 'Are you open for a quick 10-minute call this week to explore this?',
@@ -104,46 +311,111 @@ function getCompanyProfile() {
 }
 
 function getAgent() {
-  return new GeminiAgent(process.env.GEMINI_API_KEY, 'gemini-1.5-flash');
+  return new GeminiAgent(process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL || undefined);
 }
 
-async function dispatchEmail(toEmail, subject, body, userSender = null) {
-  let sender = (await getLoggedInEmail()) || (await getYahooLoggedInEmail()) || userSender || 'me';
+/**
+ * Ensure the DB holds the leads from the bundled Excel file on first run.
+ * After this, SQLite is the single source of truth for lead identity.
+ */
+async function ensureLeadsImported() {
+  let dbLeads = await getAllLeads();
+  if (dbLeads.length > 0) return dbLeads;
+  if (!fs.existsSync(DEFAULT_EXCEL)) return dbLeads;
+
+  // Only seed from the bundled spreadsheet once, so deleting all leads does
+  // not resurrect them on the next request.
+  const alreadyImported = await getSetting('leads_imported');
+  if (alreadyImported) return dbLeads;
+
+  const rows = ensureWorkflowColumns(loadDataFile(DEFAULT_EXCEL));
+  for (const r of rows) {
+    const companyName = String(r['Company Name'] || '').trim();
+    const email = String(r['Email'] || '').trim();
+    if (!companyName && !email) continue;
+    await insertLead({
+      company_name: companyName,
+      contact_person: String(r['Contact Person'] || ''),
+      email,
+      demand: String(r['Demand'] || ''),
+      subject: String(r['Generated Subject'] || ''),
+      body: String(r['Generated Email Body'] || ''),
+      status: String(r['Status'] || 'Waiting for Approval'),
+      sent_timestamp: String(r['Sent Timestamp'] || ''),
+    });
+  }
+  await setSetting('leads_imported', '1');
+  return getAllLeads();
+}
+
+function leadToQueueItem(r) {
+  return {
+    queue_id: `lead_${r.id}`,
+    lead_id: r.id,
+    company_name: String(r.company_name || ''),
+    contact_person: String(r.contact_person || ''),
+    email: String(r.email || ''),
+    demand: String(r.demand || ''),
+    subject: String(r.subject || `Instrumentation inquiry for ${r.company_name || 'Client'}`),
+    body: String(r.body || ''),
+    status: String(r.status || 'Waiting for Approval'),
+    created_at: r.created_at ? String(r.created_at) : 'Imported',
+  };
+}
+
+async function dispatchEmail(toEmail, subject, body, opts = {}) {
+  if (!isValidEmail(toEmail)) {
+    return { ok: false, message: 'Invalid recipient email address.' };
+  }
   const profile = getCompanyProfile();
   const senderName = profile.sender_name || 'SAPCON Instruments';
+  const profileSender = profile.sender_email || process.env.SENDER_EMAIL || null;
 
-  // 1. If Yahoo OAuth is connected, dispatch via Yahoo XOAUTH2 SMTP / Mail API
-  if (isYahooAuthenticated()) {
-    const yahooRes = await sendEmailYahoo({
-      toEmail,
-      subject,
-      body,
-      fromName: senderName,
-    });
-    if (yahooRes.success) {
-      return { ok: true, message: `${yahooRes.message} (Dispatched from connected Yahoo account: ${sender})` };
-    }
-    return { ok: false, message: yahooRes.message || 'Yahoo mail dispatch failed.' };
-  }
+  const googleConnected = await isAuthenticated();
+  const yahooConnected = await isYahooAuthenticated();
+  const preferYahoo = String(process.env.MAIL_PROVIDER || '').toLowerCase() === 'yahoo';
 
-  // 2. If Google OAuth is connected, dispatch via Gmail API
-  if (isAuthenticated()) {
+  const tryGoogle = async () => {
     const res = await sendEmailGmail({
       toEmail,
       subject,
       body,
       fromName: senderName,
+      fromEmail: profileSender,
+      inReplyTo: opts.inReplyTo || null,
+      references: opts.references || null,
+      threadId: opts.threadId || null,
     });
-    if (res.success) {
-      return { ok: true, message: `${res.message} (Dispatched from connected account: ${sender})` };
-    }
-    return { ok: false, message: res.message || 'Gmail dispatch failed.' };
+    return res.success
+      ? { ok: true, message: res.message, messageId: res.messageId || null }
+      : { ok: false, message: res.message || 'Gmail dispatch failed.' };
+  };
+
+  const tryYahoo = async () => {
+    const res = await sendEmailYahoo({
+      toEmail,
+      subject,
+      body,
+      fromName: senderName,
+      fromEmail: profileSender,
+    });
+    return res.success
+      ? { ok: true, message: res.message, messageId: res.messageId || null }
+      : { ok: false, message: res.message || 'Yahoo dispatch failed.' };
+  };
+
+  if (preferYahoo) {
+    if (yahooConnected) return tryYahoo();
+    if (googleConnected) return tryGoogle();
+  } else {
+    if (googleConnected) return tryGoogle();
+    if (yahooConnected) return tryYahoo();
   }
 
-  // If neither account is connected, return clear actionable guidance
   return {
     ok: false,
-    message: 'AUTH_REQUIRED: Please connect your Yahoo or Google account (Sign In -> Continue with Yahoo or Google) to dispatch emails directly.',
+    message:
+      'AUTH_REQUIRED: Please connect your Yahoo or Google account (Sign In -> Continue with Yahoo or Google) to dispatch emails directly.',
   };
 }
 
@@ -157,30 +429,22 @@ app.get('/', (req, res) => {
     'mobile' in req.query ||
     ['iphone', 'android', 'mobile'].some((dev) => userAgent.includes(dev));
 
-  // If dist/ exists, serve pure HTML/CSS workbench
-  const distDir = path.join(ROOT, 'dist');
   const staticDir = path.join(ROOT, 'static');
 
   if (isMobile) {
-    const mobileFile = fs.existsSync(path.join(distDir, 'mobile.html'))
-      ? path.join(distDir, 'mobile.html')
-      : path.join(staticDir, 'mobile.html');
+    const mobileFile = path.join(staticDir, 'mobile.html');
     if (fs.existsSync(mobileFile)) return res.sendFile(mobileFile);
   }
 
-  const indexFile = fs.existsSync(path.join(distDir, 'index.html'))
-    ? path.join(distDir, 'index.html')
-    : path.join(staticDir, 'index.html');
+  const indexFile = path.join(staticDir, 'index.html');
   if (fs.existsSync(indexFile)) return res.sendFile(indexFile);
 
   res.send('SAPCON Workbench Running');
 });
 
 app.get('/mobile', (req, res) => {
-  const distMobile = path.join(ROOT, 'dist', 'mobile.html');
-  const staticMobile = path.join(ROOT, 'static', 'mobile.html');
-  const target = fs.existsSync(distMobile) ? distMobile : staticMobile;
-  if (fs.existsSync(target)) return res.sendFile(target);
+  const mobileFile = path.join(ROOT, 'static', 'mobile.html');
+  if (fs.existsSync(mobileFile)) return res.sendFile(mobileFile);
   res.send('Mobile Page Not Found');
 });
 
@@ -190,7 +454,7 @@ app.get('/mobile', (req, res) => {
 
 app.post('/auth/register', async (req, res) => {
   const { name = '', email = '', password = '' } = req.body || {};
-  if (!email || !email.includes('@')) {
+  if (!isValidEmail(email)) {
     return res.status(400).json({ detail: 'Please enter a valid email address.' });
   }
   if (!password || password.length < 6) {
@@ -201,7 +465,9 @@ app.post('/auth/register', async (req, res) => {
   if (!result.success) {
     return res.status(400).json({ detail: result.message });
   }
-  return res.json({ success: true, message: result.message, user: result.user });
+  const token = await createSession(result.user.id);
+  if (token) setSessionCookie(res, token);
+  return res.json({ success: true, message: result.message, user: result.user, token });
 });
 
 app.post('/auth/login', async (req, res) => {
@@ -210,45 +476,42 @@ app.post('/auth/login', async (req, res) => {
   if (!result.success) {
     return res.status(401).json({ detail: result.message });
   }
-  return res.json({ success: true, message: result.message, user: result.user });
+  const token = await createSession(result.user.id);
+  if (token) setSessionCookie(res, token);
+  return res.json({ success: true, message: result.message, user: result.user, token });
 });
 
 app.get('/auth/status', async (req, res) => {
   try {
-    const authenticated = isAuthenticated();
-    let email = null;
-    let userRecord = null;
+    const token = getSessionToken(req);
+    const sessionUser = token ? await getSessionUser(token) : null;
 
-    if (authenticated) {
-      email = await getLoggedInEmail();
-      if (email) {
-        userRecord = await getUserByEmail(email);
-        if (!userRecord) {
-          userRecord = await upsertGoogleUser(email);
-        }
-      }
-    }
+    const googleAuthenticated = await isAuthenticated();
+    const googleEmail = googleAuthenticated ? await getLoggedInEmail() : null;
+    const yahooAuthenticated = await isYahooAuthenticated();
+    const yahooEmail = yahooAuthenticated ? await getYahooLoggedInEmail() : null;
 
-    const yahooAuthenticated = isYahooAuthenticated();
-    let yahooEmail = null;
-    if (yahooAuthenticated) {
-      yahooEmail = await getYahooLoggedInEmail();
+    let user = sessionUser;
+    const primaryEmail = googleEmail || yahooEmail || (sessionUser && sessionUser.email) || null;
+    if (!user && primaryEmail) {
+      user = (await getUserByEmail(primaryEmail)) || (await upsertGoogleUser(primaryEmail));
     }
 
     return res.json({
-      authenticated,
-      email,
-      user: userRecord,
-      yahoo: {
-        authenticated: yahooAuthenticated,
-        email: yahooEmail,
-      },
+      authenticated: Boolean(sessionUser || googleAuthenticated || yahooAuthenticated),
+      email: primaryEmail,
+      user: user || null,
+      session: sessionUser || null,
+      google: { authenticated: googleAuthenticated, email: googleEmail },
+      yahoo: { authenticated: yahooAuthenticated, email: yahooEmail },
     });
   } catch (err) {
     return res.json({
       authenticated: false,
       email: null,
       user: null,
+      session: null,
+      google: { authenticated: false, email: null },
       yahoo: { authenticated: false, email: null },
     });
   }
@@ -274,7 +537,8 @@ function getYahooRequestRedirectUri(req) {
 app.get('/auth/yahoo', (req, res) => {
   try {
     const callbackUri = getYahooRequestRedirectUri(req);
-    const authUrl = getYahooAuthorizationUrl(callbackUri);
+    const state = issueOAuthState(res);
+    const authUrl = getYahooAuthorizationUrl(callbackUri, state);
     return res.redirect(authUrl);
   } catch (err) {
     return res.status(500).json({ detail: err.message });
@@ -284,7 +548,8 @@ app.get('/auth/yahoo', (req, res) => {
 app.get('/auth/yahoo/login-url', (req, res) => {
   try {
     const callbackUri = getYahooRequestRedirectUri(req);
-    const authUrl = getYahooAuthorizationUrl(callbackUri);
+    const state = issueOAuthState(res);
+    const authUrl = getYahooAuthorizationUrl(callbackUri, state);
     return res.json({ url: authUrl });
   } catch (err) {
     return res.status(500).json({ detail: err.message });
@@ -294,6 +559,8 @@ app.get('/auth/yahoo/login-url', (req, res) => {
 app.get('/auth/yahoo/callback', async (req, res) => {
   const { code, error } = req.query;
 
+  if (!isValidOAuthState(req)) return rejectOAuthState(res);
+
   if (error) {
     return res.status(400).send(`
       <!DOCTYPE html>
@@ -301,9 +568,9 @@ app.get('/auth/yahoo/callback', async (req, res) => {
       <head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Yahoo Authentication Error</title></head>
       <body style="font-family:sans-serif; text-align:center; padding:40px 20px; background:#F8FAFC;">
           <div style="background:white; border-radius:16px; padding:30px; max-width:400px; margin:0 auto; box-shadow:0 4px 20px rgba(0,0,0,0.08);">
-              <div style="font-size:48px; margin-bottom:16px;">❌</div>
+              <div style="font-size:48px; margin-bottom:16px;">&#10060;</div>
               <h2 style="color:#DC2626; margin-bottom:8px;">Yahoo Sign In Failed</h2>
-              <p style="color:#64748B; font-size:14px; margin-bottom:24px;">${error}</p>
+              <p style="color:#64748B; font-size:14px; margin-bottom:24px;">${escapeHtml(error)}</p>
               <a href="/auth/yahoo" style="display:inline-block; background:#6001D2; color:white; padding:12px 24px; border-radius:8px; text-decoration:none; font-weight:600;">Try Again</a>
           </div>
       </body>
@@ -322,7 +589,12 @@ app.get('/auth/yahoo/callback', async (req, res) => {
     let yahooUserRecord = null;
     if (yahooEmail) {
       yahooUserRecord = await upsertGoogleUser(yahooEmail);
+      if (yahooUserRecord && yahooUserRecord.id) {
+        const token = await createSession(yahooUserRecord.id);
+        if (token) setSessionCookie(res, token);
+      }
     }
+    clearOAuthStateCookie(res);
 
     return res.send(`
       <!DOCTYPE html>
@@ -338,7 +610,7 @@ app.get('/auth/yahoo/callback', async (req, res) => {
               </div>
               <h2 style="color:#581C87; font-size:22px; margin:0 0 8px 0;">Yahoo Connected!</h2>
               <p style="color:#475569; font-size:14px; margin:0 0 16px 0;">
-                  Authenticated as:<br><strong style="color:#0F172A; font-size:15px;">${yahooEmail || 'Yahoo User'}</strong>
+                  Authenticated as:<br><strong style="color:#0F172A; font-size:15px;">${escapeHtml(yahooEmail || 'Yahoo User')}</strong>
               </p>
               <div style="background:#F8FAFC; border-radius:12px; padding:14px; margin-bottom:24px; font-size:13px; color:#64748B;">
                   Yahoo OAuth 2.0 is now connected and ready.
@@ -366,9 +638,9 @@ app.get('/auth/yahoo/callback', async (req, res) => {
       <head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Yahoo Authentication Error</title></head>
       <body style="font-family:sans-serif; text-align:center; padding:40px 20px; background:#FEF2F2;">
           <div style="background:white; border-radius:16px; padding:30px; max-width:400px; margin:0 auto; box-shadow:0 4px 20px rgba(0,0,0,0.08);">
-              <div style="font-size:48px; margin-bottom:16px;">⚠️</div>
+              <div style="font-size:48px; margin-bottom:16px;">&#9888;&#65039;</div>
               <h2 style="color:#DC2626; margin-bottom:8px;">Yahoo OAuth Exchange Failed</h2>
-              <p style="color:#64748B; font-size:13px; margin-bottom:24px;">${err.message}</p>
+              <p style="color:#64748B; font-size:13px; margin-bottom:24px;">${escapeHtml(err.message)}</p>
               <a href="/auth/yahoo" style="display:inline-block; background:#6001D2; color:white; padding:12px 24px; border-radius:8px; text-decoration:none; font-weight:600;">Retry Authentication</a>
           </div>
       </body>
@@ -380,7 +652,8 @@ app.get('/auth/yahoo/callback', async (req, res) => {
 app.get('/auth/login', (req, res) => {
   try {
     const callbackUri = getRequestRedirectUri(req);
-    const authUrl = getAuthorizationUrl(callbackUri);
+    const state = issueOAuthState(res);
+    const authUrl = getAuthorizationUrl(callbackUri, state);
     return res.redirect(authUrl);
   } catch (err) {
     return res.status(500).json({ detail: err.message });
@@ -390,7 +663,8 @@ app.get('/auth/login', (req, res) => {
 app.get('/auth/login-url', (req, res) => {
   try {
     const callbackUri = getRequestRedirectUri(req);
-    const authUrl = getAuthorizationUrl(callbackUri);
+    const state = issueOAuthState(res);
+    const authUrl = getAuthorizationUrl(callbackUri, state);
     return res.json({ url: authUrl });
   } catch (err) {
     return res.status(500).json({ detail: err.message });
@@ -400,6 +674,8 @@ app.get('/auth/login-url', (req, res) => {
 app.get('/auth/callback', async (req, res) => {
   const { code, error } = req.query;
 
+  if (!isValidOAuthState(req)) return rejectOAuthState(res);
+
   if (error) {
     return res.status(400).send(`
       <!DOCTYPE html>
@@ -407,9 +683,9 @@ app.get('/auth/callback', async (req, res) => {
       <head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Authentication Error</title></head>
       <body style="font-family:sans-serif; text-align:center; padding:40px 20px; background:#F8FAFC;">
           <div style="background:white; border-radius:16px; padding:30px; max-width:400px; margin:0 auto; box-shadow:0 4px 20px rgba(0,0,0,0.08);">
-              <div style="font-size:48px; margin-bottom:16px;">❌</div>
+              <div style="font-size:48px; margin-bottom:16px;">&#10060;</div>
               <h2 style="color:#DC2626; margin-bottom:8px;">Sign In Failed</h2>
-              <p style="color:#64748B; font-size:14px; margin-bottom:24px;">${error}</p>
+              <p style="color:#64748B; font-size:14px; margin-bottom:24px;">${escapeHtml(error)}</p>
               <a href="/auth/login" style="display:inline-block; background:#2563EB; color:white; padding:12px 24px; border-radius:8px; text-decoration:none; font-weight:600;">Try Again</a>
           </div>
       </body>
@@ -428,7 +704,12 @@ app.get('/auth/callback', async (req, res) => {
     let googleUserRecord = null;
     if (googleEmail) {
       googleUserRecord = await upsertGoogleUser(googleEmail);
+      if (googleUserRecord && googleUserRecord.id) {
+        const token = await createSession(googleUserRecord.id);
+        if (token) setSessionCookie(res, token);
+      }
     }
+    clearOAuthStateCookie(res);
 
     return res.send(`
       <!DOCTYPE html>
@@ -444,13 +725,13 @@ app.get('/auth/callback', async (req, res) => {
               </div>
               <h2 style="color:#166534; font-size:22px; margin:0 0 8px 0;">Google Connected!</h2>
               <p style="color:#475569; font-size:14px; margin:0 0 16px 0;">
-                  Authenticated as:<br><strong style="color:#0F172A; font-size:15px;">${googleEmail || 'Google User'}</strong>
+                  Authenticated as:<br><strong style="color:#0F172A; font-size:15px;">${escapeHtml(googleEmail || 'Google User')}</strong>
               </p>
               <div style="background:#F8FAFC; border-radius:12px; padding:14px; margin-bottom:24px; font-size:13px; color:#64748B;">
-                  Gmail API is now authorized to send all verified sales outreach & quote emails.
+                  Gmail API is now authorized to send all verified sales outreach &amp; quote emails.
               </div>
               <a href="sapcon://oauth-callback" style="display:block; background:#2563EB; color:white; padding:15px 20px; border-radius:12px; text-decoration:none; font-weight:700; font-size:16px; margin-bottom:12px; box-shadow:0 4px 14px rgba(37,99,235,0.35);">
-                  🚀 Return to SAPCON App
+                  &#128640; Return to SAPCON App
               </a>
               <a href="/" style="display:block; background:#F1F5F9; color:#1E293B; padding:12px; border-radius:10px; text-decoration:none; font-weight:600; font-size:14px; margin-bottom:12px;">
                   Open Web Dashboard
@@ -484,9 +765,9 @@ app.get('/auth/callback', async (req, res) => {
       <head><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Authentication Error</title></head>
       <body style="font-family:sans-serif; text-align:center; padding:40px 20px; background:#FEF2F2;">
           <div style="background:white; border-radius:16px; padding:30px; max-width:400px; margin:0 auto; box-shadow:0 4px 20px rgba(0,0,0,0.08);">
-              <div style="font-size:48px; margin-bottom:16px;">⚠️</div>
+              <div style="font-size:48px; margin-bottom:16px;">&#9888;&#65039;</div>
               <h2 style="color:#DC2626; margin-bottom:8px;">OAuth Exchange Failed</h2>
-              <p style="color:#64748B; font-size:13px; margin-bottom:24px;">${err.message}</p>
+              <p style="color:#64748B; font-size:13px; margin-bottom:24px;">${escapeHtml(err.message)}</p>
               <a href="/auth/login" style="display:inline-block; background:#2563EB; color:white; padding:12px 24px; border-radius:8px; text-decoration:none; font-weight:600;">Retry Authentication</a>
           </div>
       </body>
@@ -495,9 +776,12 @@ app.get('/auth/callback', async (req, res) => {
   }
 });
 
-const handleLogout = (req, res) => {
-  logout();
-  logoutYahoo();
+const handleLogout = async (req, res) => {
+  const token = getSessionToken(req);
+  if (token) await destroySession(token);
+  clearSessionCookie(res);
+  await logout();
+  await logoutYahoo();
   return res.json({ success: true, message: 'Logged out successfully' });
 };
 app.get('/auth/logout', handleLogout);
@@ -507,196 +791,78 @@ app.post('/auth/logout', handleLogout);
 // Leads & Queue API
 // ──────────────────────────────────────────────
 
-app.get('/api/leads', async (req, res) => {
-  let leadsList = [];
-
-  // 1. Try SQLite database first for persistent serverless storage
-  try {
-    const dbLeads = await getAllLeads();
-    if (dbLeads && dbLeads.length > 0) {
-      leadsList = dbLeads.map((r) => ({
-        id: r.id,
-        company_name: String(r.company_name || ''),
-        contact_person: String(r.contact_person || ''),
-        email: String(r.email || ''),
-        demand: String(r.demand || ''),
-        subject: String(r.subject || ''),
-        body: String(r.body || ''),
-        status: String(r.status || 'Pending'),
-        sent_at: String(r.sent_timestamp || ''),
-      }));
-    }
-  } catch (err) {
-    console.warn('getAllLeads error:', err.message);
-  }
-
-  // 2. Fall back to Excel file if SQLite returned nothing
-  if (leadsList.length === 0 && fs.existsSync(DEFAULT_EXCEL)) {
-    const rawRows = loadDataFile(DEFAULT_EXCEL);
-    const rows = ensureWorkflowColumns(rawRows);
-    leadsList = rows.map((r, idx) => ({
-      id: idx,
-      company_name: String(r['Company Name'] || ''),
-      contact_person: String(r['Contact Person'] || ''),
-      email: String(r['Email'] || ''),
-      demand: String(r['Demand'] || ''),
-      subject: String(r['Generated Subject'] || ''),
-      body: String(r['Generated Email Body'] || ''),
-      status: String(r['Status'] || 'Pending'),
-      sent_at: String(r['Sent Timestamp'] || ''),
-    }));
-  }
+app.get('/api/leads', requireAuth, async (req, res) => {
+  const dbLeads = await ensureLeadsImported();
+  const leadsList = dbLeads.map((r) => ({
+    id: r.id,
+    company_name: String(r.company_name || ''),
+    contact_person: String(r.contact_person || ''),
+    email: String(r.email || ''),
+    demand: String(r.demand || ''),
+    subject: String(r.subject || ''),
+    body: String(r.body || ''),
+    status: String(r.status || 'Pending'),
+    sent_at: String(r.sent_timestamp || ''),
+  }));
 
   const profile = getCompanyProfile();
   return res.json({
+    success: true,
     leads: leadsList,
-    queue: Object.values(draftQueueCache),
+    queue: (await getQueueLeads()).map(leadToQueueItem),
     company_name: profile.company_name || 'SAPCON Instruments',
   });
 });
 
-app.get('/api/queue', async (req, res) => {
-  let sentCount = 0;
-  let approvedCount = 0;
-  let totalLeads = 0;
+app.get('/api/queue', requireAuth, async (req, res) => {
+  const allLeads = await ensureLeadsImported();
+  const queue = [];
   const sentLeads = [];
   const approvedLeads = [];
 
-  // 1. Try loading from SQLite database
-  try {
-    const dbLeads = await getAllLeads();
-    if (dbLeads && dbLeads.length > 0) {
-      totalLeads = dbLeads.length;
-      dbLeads.forEach((r) => {
-        const st = String(r.status || '').trim().toLowerCase();
-        if (st.startsWith('sent')) {
-          sentCount++;
-          sentLeads.push({
-            queue_id: `sent_${r.id}`,
-            lead_id: r.id,
-            company_name: String(r.company_name || ''),
-            email: String(r.email || ''),
-            subject: String(r.subject || ''),
-            body: String(r.body || ''),
-            status: 'Sent Out',
-            created_at: String(r.sent_timestamp || 'Sent'),
-          });
-        } else if (st.includes('approved')) {
-          approvedCount++;
-          approvedLeads.push({
-            queue_id: `approved_${r.id}`,
-            lead_id: r.id,
-            company_name: String(r.company_name || ''),
-            email: String(r.email || ''),
-            subject: String(r.subject || ''),
-            body: String(r.body || ''),
-            status: 'Approved',
-            created_at: 'Approved',
-          });
-        } else if (
-          r.subject ||
-          r.body ||
-          st.includes('draft') ||
-          st.includes('queue') ||
-          st.includes('wait')
-        ) {
-          const qk = `lead_${r.id}`;
-          if (!draftQueueCache[qk]) {
-            draftQueueCache[qk] = {
-              queue_id: qk,
-              lead_id: r.id,
-              company_name: String(r.company_name || ''),
-              contact_person: String(r.contact_person || ''),
-              email: String(r.email || ''),
-              demand: String(r.demand || ''),
-              subject: String(r.subject || `Instrumentation inquiry for ${r.company_name || 'Client'}`),
-              body: String(r.body || ''),
-              status: r.status || 'Waiting for Approval',
-              created_at: 'Imported',
-            };
-          }
-        }
+  for (const r of allLeads) {
+    const st = String(r.status || '').trim().toLowerCase();
+    if (st.startsWith('sent')) {
+      sentLeads.push({
+        queue_id: `sent_${r.id}`,
+        lead_id: r.id,
+        company_name: String(r.company_name || ''),
+        email: String(r.email || ''),
+        subject: String(r.subject || ''),
+        body: String(r.body || ''),
+        status: 'Sent Out',
+        created_at: String(r.sent_timestamp || 'Sent'),
       });
-    }
-  } catch (err) {
-    console.warn('Could not read leads from DB:', err.message);
-  }
-
-  // 2. Fall back to Excel file if SQLite has no leads
-  if (totalLeads === 0 && fs.existsSync(DEFAULT_EXCEL)) {
-    try {
-      const rows = loadDataFile(DEFAULT_EXCEL);
-      totalLeads = rows.length;
-
-      rows.forEach((r, idx) => {
-        const st = String(r['Status'] || '').trim().toLowerCase();
-        if (st.startsWith('sent')) {
-          sentCount++;
-          sentLeads.push({
-            queue_id: `sent_${idx}`,
-            lead_id: idx,
-            company_name: String(r['Company Name'] || ''),
-            email: String(r['Email'] || ''),
-            subject: String(r['Generated Subject'] || ''),
-            body: String(r['Generated Email Body'] || ''),
-            status: 'Sent Out',
-            created_at: String(r['Sent Timestamp'] || 'Sent'),
-          });
-        } else if (st.includes('approved')) {
-          approvedCount++;
-          approvedLeads.push({
-            queue_id: `approved_${idx}`,
-            lead_id: idx,
-            company_name: String(r['Company Name'] || ''),
-            email: String(r['Email'] || ''),
-            subject: String(r['Generated Subject'] || ''),
-            body: String(r['Generated Email Body'] || ''),
-            status: 'Approved',
-            created_at: 'Approved',
-          });
-        } else if (
-          r['Generated Subject'] ||
-          r['Generated Email Body'] ||
-          st.includes('draft') ||
-          st.includes('queue') ||
-          st.includes('wait')
-        ) {
-          const qk = `lead_${idx}`;
-          if (!draftQueueCache[qk]) {
-            draftQueueCache[qk] = {
-              queue_id: qk,
-              lead_id: idx,
-              company_name: String(r['Company Name'] || ''),
-              contact_person: String(r['Contact Person'] || ''),
-              email: String(r['Email'] || ''),
-              demand: String(r['Demand'] || ''),
-              subject: String(r['Generated Subject'] || `Instrumentation inquiry for ${r['Company Name'] || 'Client'}`),
-              body: String(r['Generated Email Body'] || ''),
-              status: r['Status'] || 'Waiting for Approval',
-              created_at: 'Imported',
-            };
-          }
-        }
+    } else if (st.includes('approved')) {
+      approvedLeads.push({
+        queue_id: `approved_${r.id}`,
+        lead_id: r.id,
+        company_name: String(r.company_name || ''),
+        email: String(r.email || ''),
+        subject: String(r.subject || ''),
+        body: String(r.body || ''),
+        status: 'Approved',
+        created_at: 'Approved',
       });
-    } catch (err) {
-      console.warn('Could not read leads file for metrics:', err.message);
+    } else if (!st.includes('discarded') && !st.includes('cancelled')) {
+      queue.push(leadToQueueItem(r));
     }
   }
 
-  const effectivePendingCount = Object.keys(draftQueueCache).length;
+  const jobStatus = await getBatchStatus();
 
   return res.json({
     success: true,
-    count: effectivePendingCount,
-    queue: Object.values(draftQueueCache),
+    count: queue.length,
+    queue,
     sent_leads: sentLeads,
     approved_leads: approvedLeads,
-    job_status: batchJobStatus,
+    job_status: jobStatus,
     metrics: {
-      pending_review: effectivePendingCount,
-      approved: approvedCount,
-      sent: sentCount,
-      total_leads: totalLeads,
+      pending_review: queue.length,
+      approved: approvedLeads.length,
+      sent: sentLeads.length,
+      total_leads: allLeads.length,
     },
   });
 });
@@ -709,9 +875,7 @@ async function runBatchDraftingTask(records, autoSend = false) {
   batchJobStatus.total = records.length;
   batchJobStatus.completed = 0;
   batchJobStatus.error = null;
-
-  let rows = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-  rows = ensureWorkflowColumns(rows);
+  await persistBatchStatus();
 
   for (const item of records) {
     const leadId = item.id;
@@ -723,6 +887,11 @@ async function runBatchDraftingTask(records, autoSend = false) {
     batchJobStatus.current_company = cName;
 
     try {
+      if (!isValidEmail(eMail)) {
+        if (leadId) await updateLeadStatus(leadId, 'Invalid Email');
+        continue;
+      }
+
       const aiOut = await agent.generateColdEmail(
         {
           company_name: cName,
@@ -736,68 +905,45 @@ async function runBatchDraftingTask(records, autoSend = false) {
       const subj = aiOut.subject || `Instrumentation for ${cName} | SAPCON`;
       const body = aiOut.body || '';
 
-      const nowStr = new Date().toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-
       if (autoSend) {
         const { ok, message } = await dispatchEmail(eMail, subj, body);
         const finalStatus = ok ? 'Sent' : `Send Failed: ${message}`;
-        if (leadId !== null && leadId !== undefined && leadId < rows.length) {
-          rows[leadId]['Generated Subject'] = subj;
-          rows[leadId]['Generated Email Body'] = body;
-          rows[leadId]['Status'] = finalStatus;
-          if (ok) rows[leadId]['Sent Timestamp'] = nowStr;
-          saveDataFile(rows, DEFAULT_EXCEL);
-        }
-        // Update database record
-        try {
-          await updateLeadContent(leadId, subj, body, finalStatus);
-          if (ok) await updateLeadStatus(leadId, finalStatus, nowStr);
-        } catch (_) {}
+        await updateLeadContent(leadId, subj, body, finalStatus);
+        if (ok) await updateLeadStatus(leadId, finalStatus, nowString());
       } else {
-        if (leadId !== null && leadId !== undefined && leadId < rows.length) {
-          rows[leadId]['Generated Subject'] = subj;
-          rows[leadId]['Generated Email Body'] = body;
-          rows[leadId]['Status'] = 'Waiting for Approval';
-          saveDataFile(rows, DEFAULT_EXCEL);
-        }
-        // Update database record
-        try {
-          await updateLeadContent(leadId, subj, body, 'Waiting for Approval');
-        } catch (_) {}
-
-        const queueKey = `lead_${leadId}`;
-        draftQueueCache[queueKey] = {
-          queue_id: queueKey,
-          lead_id: leadId,
-          company_name: cName,
-          contact_person: pName,
-          email: eMail,
-          demand,
-          subject: subj,
-          body,
-          status: 'Waiting for Approval',
-          created_at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
+        await updateLeadContent(leadId, subj, body, 'Waiting for Approval');
       }
     } catch (err) {
       console.error(`Error drafting for ${cName}:`, err.message);
+      if (leadId) {
+        try {
+          await updateLeadStatus(leadId, `Draft Failed: ${err.message}`);
+        } catch (_) {}
+      }
     }
 
     batchJobStatus.completed += 1;
+    await persistBatchStatus();
   }
 
   batchJobStatus.is_processing = false;
   batchJobStatus.current_company = '';
+  await persistBatchStatus();
 }
 
-app.post('/api/upload_file', upload.single('file'), (req, res) => {
+async function kickOffBatch(records, autoSend) {
+  if (isServerlessEnv) {
+    // Serverless freezes the process after the response, so complete the work
+    // before returning. Each lead is persisted as it finishes.
+    await runBatchDraftingTask(records, autoSend);
+  } else {
+    setImmediate(() => {
+      runBatchDraftingTask(records, autoSend).catch(console.error);
+    });
+  }
+}
+
+app.post('/api/upload_file', requireAuth, upload.single('file'), async (req, res) => {
   if (!req.file || !req.file.buffer) {
     return res.status(400).json({ detail: 'No file uploaded or file is empty' });
   }
@@ -810,11 +956,8 @@ app.post('/api/upload_file', upload.single('file'), (req, res) => {
   const autoSend = req.body.auto_send === 'true' || req.body.auto_send === true;
   const cols = identifyColumns(rawRows);
 
-  let currentRows = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-  currentRows = ensureWorkflowColumns(currentRows);
-
-  const startIdx = currentRows.length;
   const itemsToProcess = [];
+  let invalidCount = 0;
 
   for (const r of rawRows) {
     const cName = String(r[cols.company || 'Company Name'] || '').trim();
@@ -822,37 +965,31 @@ app.post('/api/upload_file', upload.single('file'), (req, res) => {
     const pName = String(r[cols.contact || 'Contact Person'] || '').trim();
     const dVal = String(r[cols.demand || 'Demand'] || '').trim();
 
-    if (!cName && !eMail) continue;
+    if (!cName && !eMail) {
+      invalidCount++;
+      continue;
+    }
+    if (!isValidEmail(eMail)) {
+      invalidCount++;
+      continue;
+    }
 
-    const assignedId = startIdx + itemsToProcess.length;
     const initialStatus = autoSend ? 'Direct Sending…' : 'Queued for Drafting';
-    const newRow = {
-      'Company Name': cName,
-      'Contact Person': pName,
-      Email: eMail,
-      Demand: dVal,
-      'Generated Subject': '',
-      'Generated Email Body': '',
-      Status: initialStatus,
-      'Sent Timestamp': '',
-    };
-    currentRows.push(newRow);
-
-    // Save lead to persistent SQLite database
-    insertLead({
+    const dbId = await insertLead({
       company_name: cName,
       contact_person: pName,
       email: eMail,
       demand: dVal,
       status: initialStatus,
-    }).then((dbId) => {
-      if (dbId) {
-        // Also associate db id if available
-      }
-    }).catch(console.warn);
+    });
+
+    if (!dbId) {
+      invalidCount++;
+      continue;
+    }
 
     itemsToProcess.push({
-      id: assignedId,
+      id: dbId,
       company_name: cName,
       contact_person: pName,
       email: eMail,
@@ -860,20 +997,14 @@ app.post('/api/upload_file', upload.single('file'), (req, res) => {
     });
   }
 
+  await kickOffBatch(itemsToProcess, autoSend);
+
   const totalDetected = rawRows.length;
   const validCount = itemsToProcess.length;
-  const invalidCount = totalDetected - validCount;
-
-  saveDataFile(currentRows, DEFAULT_EXCEL);
-
-  // Background execution
-  setImmediate(() => {
-    runBatchDraftingTask(itemsToProcess, autoSend).catch(console.error);
-  });
 
   const modeLabel = autoSend
     ? 'Direct sending without approval'
-    : 'Drafting into queue cache for approval';
+    : 'Drafting into the approval queue';
 
   return res.json({
     success: true,
@@ -883,61 +1014,49 @@ app.post('/api/upload_file', upload.single('file'), (req, res) => {
     valid_leads: validCount,
     invalid_leads: invalidCount,
     auto_send: autoSend,
-    first_id: itemsToProcess.length ? itemsToProcess[0].id : 0,
+    first_id: validCount ? itemsToProcess[0].id : 0,
   });
 });
 
-app.post('/api/submit_manual', upload.none(), (req, res) => {
+app.post('/api/submit_manual', requireAuth, upload.none(), async (req, res) => {
   const body = req.body || {};
-  const companyName = (body.company_name || '').trim();
-  const email = (body.email || '').trim();
-  const demand = (body.demand || '').trim();
+  const companyName = String(body.company_name || '').trim();
+  const email = String(body.email || '').trim();
+  const demand = String(body.demand || '').trim();
   const autoSend = body.direct_send === true || body.direct_send === 'true' || body.auto_send === true || body.auto_send === 'true';
 
   if (!companyName || !email) {
     return res.status(400).json({ detail: 'Company Name and Email are required.' });
   }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ detail: 'Please provide a valid email address.' });
+  }
 
-  let df = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-  df = ensureWorkflowColumns(df);
-
-  const newId = df.length;
   const initialStatus = autoSend ? 'Direct Sending…' : 'Queued for Drafting';
-  const newRow = {
-    'Company Name': companyName,
-    'Contact Person': '',
-    Email: email,
-    Demand: demand,
-    'Generated Subject': '',
-    'Generated Email Body': '',
-    Status: initialStatus,
-    'Sent Timestamp': '',
-  };
-  df.push(newRow);
-  saveDataFile(df, DEFAULT_EXCEL);
-
-  // Save to SQLite
-  insertLead({
+  const newId = await insertLead({
     company_name: companyName,
     contact_person: '',
     email,
     demand,
     status: initialStatus,
-  }).catch(console.warn);
-
-  const item = [
-    {
-      id: newId,
-      company_name: companyName,
-      contact_person: '',
-      email,
-      demand,
-    },
-  ];
-
-  setImmediate(() => {
-    runBatchDraftingTask(item, autoSend).catch(console.error);
   });
+
+  if (!newId) {
+    return res.status(500).json({ detail: 'Could not save the lead to the database.' });
+  }
+
+  await kickOffBatch(
+    [
+      {
+        id: newId,
+        company_name: companyName,
+        contact_person: '',
+        email,
+        demand,
+      },
+    ],
+    autoSend
+  );
 
   const modeMsg = autoSend
     ? 'Direct sending in background (no approval needed).'
@@ -945,228 +1064,195 @@ app.post('/api/submit_manual', upload.none(), (req, res) => {
 
   return res.json({
     success: true,
+    message: `Lead added: ${modeMsg}`,
     lead_id: newId,
     auto_send: autoSend,
-    message: `Lead added: ${modeMsg}`,
   });
 });
 
-app.post('/api/queue/approve_all', async (req, res) => {
-  const queueKeys = Object.keys(draftQueueCache);
-  if (queueKeys.length === 0) {
-    return res.json({ success: true, sent_count: 0, message: 'Queue is empty.' });
+app.post('/api/queue/approve_all', requireAuth, async (req, res) => {
+  const pending = await getQueueLeads();
+  if (pending.length === 0) {
+    return res.json({ success: true, sent_count: 0, failed_count: 0, remaining: 0, message: 'Queue is empty.' });
   }
-
-  let df = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-  df = ensureWorkflowColumns(df);
 
   let sentCount = 0;
   let failedCount = 0;
+  let skippedCount = 0;
+  let firstError = '';
 
-  for (const qid of queueKeys) {
-    const item = draftQueueCache[qid];
-    if (!item) continue;
+  for (const lead of pending) {
+    const toEmail = String(lead.email || '').trim();
+    if (!isValidEmail(toEmail)) {
+      failedCount++;
+      firstError = firstError || `Invalid email for lead ${lead.id}`;
+      await updateLeadStatus(lead.id, 'Invalid Email');
+      continue;
+    }
+    if (!String(lead.body || '').trim()) {
+      // Drafting has not produced content yet; leave it queued.
+      skippedCount++;
+      continue;
+    }
 
-    const toEmail = item.email;
-    const subj = item.subject;
-    const body = item.body;
-    const leadId = item.lead_id;
-
-    const { ok, message } = await dispatchEmail(toEmail, subj, body);
-    const nowStr = new Date().toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-
+    const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body);
     if (ok) {
       sentCount++;
-      if (leadId !== null && leadId !== undefined && leadId < df.length) {
-        df[leadId]['Status'] = 'Sent';
-        df[leadId]['Sent Timestamp'] = nowStr;
-      }
-      try {
-        await updateLeadStatus(leadId, 'Sent', nowStr);
-      } catch (_) {}
-      delete draftQueueCache[qid];
+      await updateLeadStatus(lead.id, 'Sent', nowString());
     } else {
       failedCount++;
-      if (leadId !== null && leadId !== undefined && leadId < df.length) {
-        df[leadId]['Status'] = `Send Failed: ${message}`;
-      }
-      try {
-        await updateLeadStatus(leadId, `Send Failed: ${message}`);
-      } catch (_) {}
+      firstError = firstError || message;
+      await updateLeadStatus(lead.id, `Send Failed: ${message}`);
     }
   }
 
-  saveDataFile(df, DEFAULT_EXCEL);
-  return res.json({
-    success: true,
+  const remaining = (await getQueueLeads()).length;
+  const success = sentCount > 0 || failedCount === 0;
+
+  return res.status(success ? 200 : 502).json({
+    success,
     sent_count: sentCount,
     failed_count: failedCount,
-    remaining: Object.keys(draftQueueCache).length,
-    message: `Dispatched ${sentCount} emails directly! (${failedCount} failed, ${Object.keys(draftQueueCache).length} left)`,
+    skipped_count: skippedCount,
+    remaining,
+    message: `Dispatched ${sentCount} email(s). ${failedCount} failed, ${skippedCount} still drafting, ${remaining} left in queue.`,
+    detail: success ? undefined : firstError || 'All sends failed.',
   });
 });
 
-app.post('/api/approve_send', upload.none(), async (req, res) => {
-  const queueId = req.body.queue_id;
-  const leadId = parseInt(req.body.lead_id, 10);
+app.post('/api/approve_send', requireAuth, upload.none(), async (req, res) => {
+  const queueId = String(req.body.queue_id || '');
+  const bodyLeadId = String(req.body.lead_id || '').trim();
   const subject = req.body.subject;
   const body = req.body.body;
 
-  let df = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-  df = ensureWorkflowColumns(df);
-
-  let targetEmail = '';
-  if (!isNaN(leadId) && leadId >= 0 && leadId < df.length) {
-    targetEmail = String(df[leadId]['Email'] || '').trim();
-  } else if (queueId && draftQueueCache[queueId]) {
-    targetEmail = draftQueueCache[queueId].email;
+  let lead = null;
+  if (queueId.startsWith('lead_')) {
+    lead = await getLeadById(queueId.slice(5));
+  }
+  if (!lead && bodyLeadId) {
+    lead = await getLeadById(bodyLeadId);
+  }
+  if (!lead && queueId) {
+    const digits = queueId.match(/\d+/);
+    if (digits) lead = await getLeadById(digits[0]);
   }
 
-  if (!targetEmail || !targetEmail.includes('@')) {
+  if (!lead) {
+    return res.status(404).json({ detail: 'Lead not found. It may have been removed.' });
+  }
+
+  const targetEmail = String(lead.email || '').trim();
+  if (!isValidEmail(targetEmail)) {
     return res.status(400).json({ detail: 'Invalid recipient email address for this lead' });
   }
 
-  const { ok, message } = await dispatchEmail(targetEmail, subject, body);
-  if (ok) {
-    const nowStr = new Date().toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
+  const finalSubject = String(subject || lead.subject || '');
+  const finalBody = String(body || lead.body || '');
 
-    if (!isNaN(leadId) && leadId >= 0 && leadId < df.length) {
-      df[leadId]['Status'] = 'Sent';
-      df[leadId]['Sent Timestamp'] = nowStr;
-      df[leadId]['Generated Subject'] = String(subject);
-      df[leadId]['Generated Email Body'] = String(body);
-      saveDataFile(df, DEFAULT_EXCEL);
-    }
-
-    try {
-      await updateLeadContent(leadId, subject, body, 'Sent');
-      await updateLeadStatus(leadId, 'Sent', nowStr);
-    } catch (_) {}
-
-    if (queueId && draftQueueCache[queueId]) {
-      delete draftQueueCache[queueId];
-    } else {
-      const k = `lead_${leadId}`;
-      if (draftQueueCache[k]) delete draftQueueCache[k];
-    }
-
-    return res.json({
-      success: true,
-      message: `Approved & sent to ${targetEmail}! Removed from queue cache.`,
-      remaining_in_queue: Object.keys(draftQueueCache).length,
-    });
-  } else {
-    const status = message.includes('AUTH_REQUIRED') ? 401 : 500;
+  const { ok, message } = await dispatchEmail(targetEmail, finalSubject, finalBody);
+  if (!ok) {
+    const status = /AUTH_REQUIRED|AUTH_REQUIRED/i.test(message) ? 401 : 500;
     return res.status(status).json({ detail: message });
   }
+
+  await updateLeadContent(lead.id, finalSubject, finalBody, 'Sent');
+  await updateLeadStatus(lead.id, 'Sent', nowString());
+
+  return res.json({
+    success: true,
+    message: `Approved & sent to ${targetEmail}!`,
+    remaining_in_queue: (await getQueueLeads()).length,
+  });
 });
 
-const handleUpdateDraft = (req, res) => {
-  const queueId = req.params.queue_id || req.body.queue_id;
+const handleUpdateDraft = async (req, res) => {
+  const queueId = String(req.params.queue_id || req.body.queue_id || '');
   const subject = req.body.subject;
   const body = req.body.body;
 
-  if (!queueId || !draftQueueCache[queueId]) {
-    return res.status(404).json({ detail: 'Draft not found in queue cache' });
+  const digits = queueId.match(/\d+/);
+  if (!digits) {
+    return res.status(404).json({ detail: 'Draft not found in queue' });
+  }
+  const lead = await getLeadById(digits[0]);
+  if (!lead) {
+    return res.status(404).json({ detail: 'Draft not found in queue' });
   }
 
-  if (subject !== undefined) draftQueueCache[queueId].subject = subject;
-  if (body !== undefined) draftQueueCache[queueId].body = body;
+  const nextSubject = subject !== undefined ? String(subject) : lead.subject;
+  const nextBody = body !== undefined ? String(body) : lead.body;
+  await updateLeadContent(lead.id, nextSubject, nextBody);
 
-  return res.json({ success: true, message: 'Draft updated in cache' });
+  return res.json({ success: true, message: 'Draft updated' });
 };
-app.post('/api/update_draft', upload.none(), handleUpdateDraft);
-app.post('/api/update_draft/:queue_id', upload.none(), handleUpdateDraft);
+app.post('/api/update_draft', requireAuth, upload.none(), handleUpdateDraft);
+app.post('/api/update_draft/:queue_id', requireAuth, upload.none(), handleUpdateDraft);
 
-app.post('/api/approve/:queue_id', async (req, res) => {
-  if (!isAuthenticated() && !isYahooAuthenticated()) {
-    return res.status(401).json({
-      detail:
-        'AUTH_REQUIRED: Please sign in with Yahoo or Google (Sign In / Sign Up) before sending.',
-    });
-  }
-
+app.post('/api/approve/:queue_id', requireAuth, async (req, res) => {
   const { queue_id } = req.params;
-  const item = draftQueueCache[queue_id];
-  if (!item) {
-    return res.status(404).json({ detail: 'Draft not found in queue cache' });
+  const digits = String(queue_id).match(/\d+/);
+  if (!digits) {
+    return res.status(404).json({ detail: 'Draft not found in queue' });
+  }
+  const lead = await getLeadById(digits[0]);
+  if (!lead) {
+    return res.status(404).json({ detail: 'Draft not found in queue' });
   }
 
-  const toEmail = item.email;
-  const subj = item.subject;
-  const body = item.body;
-  const leadId = item.lead_id;
+  const toEmail = String(lead.email || '').trim();
+  if (!isValidEmail(toEmail)) {
+    return res.status(400).json({ detail: 'Invalid recipient email address for this lead' });
+  }
 
-  const { ok, message } = await dispatchEmail(toEmail, subj, body);
-  if (ok) {
-    let df = fs.existsSync(DEFAULT_EXCEL) ? loadDataFile(DEFAULT_EXCEL) : [];
-    df = ensureWorkflowColumns(df);
-    if (leadId !== null && leadId !== undefined && leadId < df.length) {
-      const nowStr = new Date().toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-      df[leadId]['Status'] = 'Sent';
-      df[leadId]['Sent Timestamp'] = nowStr;
-      df[leadId]['Generated Subject'] = String(subj);
-      df[leadId]['Generated Email Body'] = String(body);
-      saveDataFile(df, DEFAULT_EXCEL);
-    }
-    try {
-      await updateLeadContent(leadId, subj, body, 'Sent');
-      await updateLeadStatus(leadId, 'Sent');
-    } catch (_) {}
-    delete draftQueueCache[queue_id];
-    return res.json({ success: true, message: `Approved & sent to ${toEmail}!` });
-  } else {
-    const status = message.includes('AUTH_REQUIRED') ? 401 : 500;
+  const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body);
+  if (!ok) {
+    const status = /AUTH_REQUIRED/i.test(message) ? 401 : 500;
     return res.status(status).json({ detail: message });
   }
+
+  await updateLeadContent(lead.id, lead.subject, lead.body, 'Sent');
+  await updateLeadStatus(lead.id, 'Sent', nowString());
+  return res.json({ success: true, message: `Approved & sent to ${toEmail}!` });
 });
 
-const handleDiscardDraft = (req, res) => {
+const handleDiscardDraft = async (req, res) => {
   const { queue_id } = req.params;
-  if (draftQueueCache[queue_id]) {
-    delete draftQueueCache[queue_id];
-    return res.json({ success: true, message: 'Draft removed from cache' });
+  const digits = String(queue_id || '').match(/\d+/);
+  if (!digits) {
+    return res.status(404).json({ success: false, message: 'Draft not found' });
   }
-  return res.json({ success: false, message: 'Not found in cache' });
+  const lead = await getLeadById(digits[0]);
+  if (!lead) {
+    return res.status(404).json({ success: false, message: 'Draft not found' });
+  }
+  await updateLeadStatus(lead.id, 'Discarded');
+  return res.json({ success: true, message: 'Draft discarded' });
 };
-app.delete('/api/discard_draft/:queue_id', handleDiscardDraft);
-app.delete('/api/queue/:queue_id', handleDiscardDraft);
+app.delete('/api/discard_draft/:queue_id', requireAuth, handleDiscardDraft);
+app.delete('/api/queue/:queue_id', requireAuth, handleDiscardDraft);
+
+app.delete('/api/leads/:id', requireAuth, async (req, res) => {
+  const lead = await getLeadById(req.params.id);
+  if (!lead) return res.status(404).json({ detail: 'Lead not found' });
+  await deleteLead(lead.id);
+  return res.json({ success: true, message: 'Lead deleted' });
+});
 
 // ──────────────────────────────────────────────
 // Inbox Reader & AI Smart Reply
 // ──────────────────────────────────────────────
 
-app.get('/api/inbox/recent', async (req, res) => {
+app.get('/api/inbox/recent', requireAuth, async (req, res) => {
   try {
     const emails = await fetchRecentInboxEmails(10);
     return res.json({ success: true, emails, count: emails.length });
   } catch (err) {
-    return res.json({ success: false, error: err.message, emails: [] });
+    return res.status(500).json({ success: false, error: err.message, emails: [] });
   }
 });
 
-app.post('/api/inbox/generate_reply', upload.none(), async (req, res) => {
+app.post('/api/inbox/generate_reply', requireAuth, upload.none(), async (req, res) => {
   const agent = getAgent();
   const profile = getCompanyProfile();
   const { from_email, subject, body, message_id } = req.body || {};
@@ -1189,18 +1275,22 @@ app.post('/api/inbox/generate_reply', upload.none(), async (req, res) => {
   });
 });
 
-app.post('/api/inbox/send_reply', upload.none(), async (req, res) => {
-  const { to_email, subject, body } = req.body || {};
-  if (!to_email) return res.status(400).json({ detail: 'Recipient email required' });
-
-  const sendRes = await dispatchEmail(to_email, subject, body);
-  if (sendRes.ok) {
-    return res.json({
-      success: true,
-      message: sendRes.message,
-    });
+app.post('/api/inbox/send_reply', requireAuth, upload.none(), async (req, res) => {
+  const { to_email, subject, body, in_reply_to, thread_id, references } = req.body || {};
+  if (!isValidEmail(to_email)) {
+    return res.status(400).json({ detail: 'A valid recipient email is required' });
   }
-  return res.status(500).json({ detail: sendRes.message });
+
+  const sendRes = await dispatchEmail(to_email, subject, body, {
+    inReplyTo: in_reply_to || null,
+    threadId: thread_id || null,
+    references: references || null,
+  });
+  if (sendRes.ok) {
+    return res.json({ success: true, message: sendRes.message });
+  }
+  const status = /AUTH_REQUIRED/i.test(sendRes.message) ? 401 : 500;
+  return res.status(status).json({ detail: sendRes.message });
 });
 
 app.get('/api/profile', (req, res) => {

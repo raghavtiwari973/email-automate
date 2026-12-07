@@ -1,5 +1,5 @@
 [build]
-  publish = "dist"
+  publish = "static"
   functions = "netlify/functions"
 
 [build.environment]
@@ -9,8 +9,6 @@
   node_bundler = "esbuild"
   included_files = [
     "company_profile.json",
-    "leads.xlsx",
-    "leads.csv",
     "images/**",
     "node_modules/sql.js/dist/**"
   ]
@@ -28,6 +26,12 @@
   status = 200
   force = true
 
+# Mobile entry point
+[[redirects]]
+  from = "/mobile"
+  to = "/mobile.html"
+  status = 200
+
 # SPA fallback
 [[redirects]]
   from = "/*"
@@ -41,6 +45,7 @@
     X-Frame-Options = "DENY"
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
 
 [[headers]]
   for = "/assets/*"

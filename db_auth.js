@@ -6,85 +6,179 @@ const initSqlJs = require('sql.js');
 const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const DB_PATH = isServerless ? path.join('/tmp', 'users.db') : path.join(__dirname, 'users.db');
 
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+
 let db = null;
 let SQL = null;
+let initPromise = null;
+let blobStore = null;
+
+// On Netlify, /tmp is wiped between cold starts. If @netlify/blobs is
+// available, persist the SQLite snapshot there so data survives.
+if (isServerless) {
+  try {
+    // eslint-disable-next-line global-require
+    const { getStore } = require('@netlify/blobs');
+    blobStore = getStore('sapcon-data');
+  } catch (_) {
+    console.warn('Netlify Blobs unavailable; database will be ephemeral on this host.');
+  }
+}
+
+function toArrayBuffer(buf) {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
+async function loadPersistedDb() {
+  if (blobStore) {
+    try {
+      // eslint-disable-next-line no-undef
+      const data = await blobStore.get('users.db', { type: 'arrayBuffer' });
+      if (data && data.byteLength) return Buffer.from(data);
+    } catch (err) {
+      console.warn('Could not read database from Netlify Blobs:', err.message);
+    }
+  }
+  if (fs.existsSync(DB_PATH)) {
+    try {
+      return fs.readFileSync(DB_PATH);
+    } catch (_) {}
+  }
+  return null;
+}
 
 async function initDb() {
   if (db) return db;
-  try {
-    const wasmCandidates = [
-      path.join(__dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
-      path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
-      path.join('/var', 'task', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
-      path.join('/var', 'task', 'src', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
-    ];
-    let foundWasm = wasmCandidates.find((p) => fs.existsSync(p));
+  if (initPromise) return initPromise;
 
-    if (foundWasm) {
-      SQL = await initSqlJs({ locateFile: () => foundWasm });
-    } else {
-      SQL = await initSqlJs();
+  initPromise = (async () => {
+    try {
+      const wasmCandidates = [
+        path.join(__dirname, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+        path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+        path.join('/var', 'task', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+        path.join('/var', 'task', 'src', 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm'),
+      ];
+      const foundWasm = wasmCandidates.find((p) => fs.existsSync(p));
+
+      if (foundWasm) {
+        SQL = await initSqlJs({ locateFile: () => foundWasm });
+      } else {
+        SQL = await initSqlJs();
+      }
+    } catch (err) {
+      console.error('Failed to initialize sql.js WASM engine:', err.message);
+      return null;
     }
-  } catch (err) {
-    console.error('Failed to initialize sql.js WASM engine:', err.message);
-    // Return null so function doesn't crash entirely
-    return null;
-  }
 
-  if (!SQL) return null;
+    if (!SQL) return null;
 
-  if (fs.existsSync(DB_PATH)) {
-    const fileBuffer = fs.readFileSync(DB_PATH);
-    db = new SQL.Database(fileBuffer);
-  } else {
-    db = new SQL.Database();
-  }
+    const persisted = await loadPersistedDb();
+    db = persisted ? new SQL.Database(persisted) : new SQL.Database();
 
-  db.run(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      password_hash TEXT NOT NULL,
-      salt TEXT NOT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      is_active INTEGER DEFAULT 1
-    );
-    CREATE TABLE IF NOT EXISTS app_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS leads (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      company_name TEXT NOT NULL,
-      contact_person TEXT DEFAULT '',
-      email TEXT NOT NULL,
-      demand TEXT DEFAULT '',
-      subject TEXT DEFAULT '',
-      body TEXT DEFAULT '',
-      status TEXT DEFAULT 'Waiting for Approval',
-      sent_timestamp TEXT DEFAULT '',
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
-  saveDb();
-  return db;
-}
+    db.run(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        is_active INTEGER DEFAULT 1
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        expires_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS leads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_name TEXT NOT NULL,
+        contact_person TEXT DEFAULT '',
+        email TEXT NOT NULL,
+        demand TEXT DEFAULT '',
+        subject TEXT DEFAULT '',
+        body TEXT DEFAULT '',
+        status TEXT DEFAULT 'Waiting for Approval',
+        sent_timestamp TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await saveDb();
+    return db;
+  })();
 
-function saveDb() {
-  if (!db) return;
   try {
-    const data = db.export();
-    fs.writeFileSync(DB_PATH, Buffer.from(data));
-  } catch (err) {
-    console.warn('saveDb warning (safe to ignore in transient serverless):', err.message);
+    return await initPromise;
+  } finally {
+    initPromise = null;
   }
 }
 
-function hashPassword(password, salt) {
+let blobSaveChain = Promise.resolve();
+
+async function saveDb() {
+  if (!db) return;
+  let buf = null;
+  try {
+    buf = Buffer.from(db.export());
+    fs.writeFileSync(DB_PATH, buf);
+  } catch (err) {
+    console.warn('saveDb local write warning:', err.message);
+  }
+  if (blobStore && buf) {
+    // Chain writes so an older snapshot can never land after a newer one.
+    const snapshot = toArrayBuffer(buf);
+    blobSaveChain = blobSaveChain
+      .catch(() => {})
+      .then(() => blobStore.set('users.db', snapshot))
+      .catch((err) => {
+        console.warn('saveDb blob write warning:', err.message);
+      });
+    await blobSaveChain;
+  }
+}
+
+// ──────────────────────────────────────────────
+// Password hashing (scrypt, with legacy SHA-256 upgrade)
+// ──────────────────────────────────────────────
+
+function scryptHash(password, salt) {
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${derived}`;
+}
+
+function legacyHash(password, salt) {
   return crypto.createHash('sha256').update(password + salt).digest('hex');
 }
+
+function safeEqual(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function verifyPassword(password, salt, storedHash) {
+  if (!storedHash) return { ok: false, needsUpgrade: false };
+  if (storedHash.startsWith('scrypt$')) {
+    const expected = scryptHash(password, salt);
+    return { ok: safeEqual(expected, storedHash), needsUpgrade: false };
+  }
+  // Legacy unsalted-strength SHA-256 hash: verify, then upgrade to scrypt.
+  const legacy = legacyHash(password, salt);
+  return { ok: safeEqual(legacy, storedHash), needsUpgrade: true };
+}
+
+// ──────────────────────────────────────────────
+// Users & sessions
+// ──────────────────────────────────────────────
 
 async function registerUser(name, email, password) {
   await initDb();
@@ -111,18 +205,19 @@ async function registerUser(name, email, password) {
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
-  const pwHash = hashPassword(password, salt);
+  const pwHash = scryptHash(password, salt);
 
   try {
     db.run(
       'INSERT INTO users (name, email, password_hash, salt) VALUES (?, ?, ?, ?)',
       [name, email, pwHash, salt]
     );
-    saveDb();
 
-    // Fetch created user
+    // NOTE: read last_insert_rowid() *before* saveDb(), because db.export()
+    // resets it to 0.
     const res = db.exec('SELECT last_insert_rowid() as id');
     const userId = res[0] && res[0].values[0] ? res[0].values[0][0] : null;
+    await saveDb();
 
     const user = { id: userId, name, email };
     return { success: true, message: 'Account created successfully!', user };
@@ -152,9 +247,17 @@ async function authenticateUser(email, password) {
   const row = stmt.getAsObject();
   stmt.free();
 
-  const givenHash = hashPassword(password, row.salt);
-  if (givenHash !== row.password_hash) {
+  const verify = verifyPassword(password, row.salt, row.password_hash);
+  if (!verify.ok) {
     return { success: false, message: 'Incorrect password. Please try again.', user: null };
+  }
+
+  // Opportunistically upgrade legacy hashes to scrypt.
+  if (verify.needsUpgrade) {
+    try {
+      db.run('UPDATE users SET password_hash = ? WHERE id = ?', [scryptHash(password, row.salt), row.id]);
+      await saveDb();
+    } catch (_) {}
   }
 
   const user = {
@@ -184,6 +287,7 @@ async function getUserByEmail(email) {
 async function upsertGoogleUser(email, name = null) {
   await initDb();
   email = (email || '').trim().toLowerCase();
+  if (!email) return null;
   const existing = await getUserByEmail(email);
   if (existing) return existing;
 
@@ -198,6 +302,93 @@ async function upsertGoogleUser(email, name = null) {
   return { name: displayName, email };
 }
 
+// Sessions are stateless HMAC-signed tokens so they keep working across
+// serverless cold starts (and DB resets). Set SESSION_SECRET in production.
+const SESSION_SECRET = process.env.SESSION_SECRET || '';
+
+if (!SESSION_SECRET) {
+  console.warn(
+    'SESSION_SECRET is not set. Using a random per-process key, so sessions will ' +
+      'not survive a restart or serverless cold start. Configure SESSION_SECRET ' +
+      'in the hosting environment.'
+  );
+}
+
+// Random per-process fallback keeps tokens unguessable even when the operator
+// forgot SESSION_SECRET (the trade-off is that sessions do not survive restart).
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+function sessionSigningKey() {
+  return SESSION_SECRET || EPHEMERAL_SESSION_SECRET;
+}
+
+function b64urlEncode(obj) {
+  return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+}
+
+function b64urlDecode(str) {
+  return JSON.parse(Buffer.from(str, 'base64url').toString('utf8'));
+}
+
+function signSessionPayload(payloadB64) {
+  return crypto.createHmac('sha256', sessionSigningKey()).update(payloadB64).digest('base64url');
+}
+
+async function createSession(userOrId) {
+  let user = typeof userOrId === 'object' && userOrId ? userOrId : { id: userOrId };
+  if ((!user.email || !user.name) && user.id != null) {
+    await initDb();
+    if (db) {
+      try {
+        const stmt = db.prepare('SELECT id, name, email, created_at FROM users WHERE id = ?');
+        stmt.bind([user.id]);
+        if (stmt.step()) user = { ...user, ...stmt.getAsObject() };
+        stmt.free();
+      } catch (_) {}
+    }
+  }
+  if (!user.id && !user.email) return null;
+
+  const payload = {
+    uid: user.id != null ? user.id : null,
+    name: user.name || (user.email ? user.email.split('@')[0] : 'User'),
+    email: user.email || null,
+    exp: Date.now() + SESSION_TTL_MS,
+  };
+  const payloadB64 = b64urlEncode(payload);
+  return `${payloadB64}.${signSessionPayload(payloadB64)}`;
+}
+
+async function getSessionUser(token) {
+  if (!token || typeof token !== 'string') return null;
+  const [payloadB64, signature] = token.split('.');
+  if (!payloadB64 || !signature) return null;
+  try {
+    const expected = signSessionPayload(payloadB64);
+    if (!safeEqual(expected, signature)) return null;
+    const payload = b64urlDecode(payloadB64);
+    if (!payload || !payload.exp || payload.exp < Date.now()) return null;
+    return {
+      id: payload.uid,
+      name: payload.name || '',
+      email: payload.email || '',
+      created_at: null,
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+async function destroySession() {
+  // Stateless tokens cannot be revoked server-side; clearing the cookie is the
+  // logout mechanism. Rotate SESSION_SECRET to invalidate all sessions.
+  return true;
+}
+
+// ──────────────────────────────────────────────
+// Settings
+// ──────────────────────────────────────────────
+
 async function setSetting(key, value) {
   await initDb();
   if (!db) return false;
@@ -207,7 +398,7 @@ async function setSetting(key, value) {
       'INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP',
       [key, valStr]
     );
-    saveDb();
+    await saveDb();
     return true;
   } catch (err) {
     console.warn(`setSetting(${key}) failed:`, err.message);
@@ -239,13 +430,17 @@ async function deleteSetting(key) {
   if (!db) return false;
   try {
     db.run('DELETE FROM app_settings WHERE key = ?', [key]);
-    saveDb();
+    await saveDb();
     return true;
   } catch (err) {
     console.warn(`deleteSetting(${key}) failed:`, err.message);
     return false;
   }
 }
+
+// ──────────────────────────────────────────────
+// Leads
+// ──────────────────────────────────────────────
 
 async function getAllLeads() {
   await initDb();
@@ -264,6 +459,48 @@ async function getAllLeads() {
   }
 }
 
+async function getLeadById(id) {
+  await initDb();
+  if (!db) return null;
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId)) return null;
+  try {
+    const stmt = db.prepare('SELECT * FROM leads WHERE id = ?');
+    stmt.bind([numericId]);
+    if (stmt.step()) {
+      const row = stmt.getAsObject();
+      stmt.free();
+      return row;
+    }
+    stmt.free();
+    return null;
+  } catch (err) {
+    console.warn(`getLeadById(${id}) failed:`, err.message);
+    return null;
+  }
+}
+
+async function getQueueLeads() {
+  await initDb();
+  if (!db) return [];
+  try {
+    const stmt = db.prepare(
+      `SELECT * FROM leads
+        WHERE lower(status) NOT LIKE 'sent%'
+          AND lower(status) NOT LIKE 'discarded%'
+          AND lower(status) NOT LIKE 'cancelled%'
+        ORDER BY id ASC`
+    );
+    const results = [];
+    while (stmt.step()) results.push(stmt.getAsObject());
+    stmt.free();
+    return results;
+  } catch (err) {
+    console.warn('getQueueLeads failed:', err.message);
+    return [];
+  }
+}
+
 async function insertLead({ company_name, contact_person = '', email, demand = '', subject = '', body = '', status = 'Waiting for Approval', sent_timestamp = '' }) {
   await initDb();
   if (!db) return null;
@@ -273,13 +510,15 @@ async function insertLead({ company_name, contact_person = '', email, demand = '
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [company_name || '', contact_person || '', email || '', demand || '', subject || '', body || '', status || 'Waiting for Approval', sent_timestamp || '']
     );
-    saveDb();
+    // NOTE: read last_insert_rowid() *before* saveDb(), because db.export()
+    // resets it to 0.
     const idStmt = db.prepare('SELECT last_insert_rowid() AS id');
     let newId = null;
     if (idStmt.step()) {
       newId = idStmt.getAsObject().id;
     }
     idStmt.free();
+    await saveDb();
     return newId;
   } catch (err) {
     console.error('insertLead failed:', err.message);
@@ -290,9 +529,11 @@ async function insertLead({ company_name, contact_person = '', email, demand = '
 async function updateLeadStatus(id, status, sentTimestamp = '') {
   await initDb();
   if (!db) return false;
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId)) return false;
   try {
-    db.run('UPDATE leads SET status = ?, sent_timestamp = ? WHERE id = ?', [status, sentTimestamp, id]);
-    saveDb();
+    db.run('UPDATE leads SET status = ?, sent_timestamp = ? WHERE id = ?', [status, sentTimestamp, numericId]);
+    await saveDb();
     return true;
   } catch (err) {
     console.warn(`updateLeadStatus(${id}) failed:`, err.message);
@@ -303,13 +544,15 @@ async function updateLeadStatus(id, status, sentTimestamp = '') {
 async function updateLeadContent(id, subject, body, status = null) {
   await initDb();
   if (!db) return false;
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId)) return false;
   try {
     if (status) {
-      db.run('UPDATE leads SET subject = ?, body = ?, status = ? WHERE id = ?', [subject, body, status, id]);
+      db.run('UPDATE leads SET subject = ?, body = ?, status = ? WHERE id = ?', [subject, body, status, numericId]);
     } else {
-      db.run('UPDATE leads SET subject = ?, body = ? WHERE id = ?', [subject, body, id]);
+      db.run('UPDATE leads SET subject = ?, body = ? WHERE id = ?', [subject, body, numericId]);
     }
-    saveDb();
+    await saveDb();
     return true;
   } catch (err) {
     console.warn(`updateLeadContent(${id}) failed:`, err.message);
@@ -320,9 +563,11 @@ async function updateLeadContent(id, subject, body, status = null) {
 async function deleteLead(id) {
   await initDb();
   if (!db) return false;
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId)) return false;
   try {
-    db.run('DELETE FROM leads WHERE id = ?', [id]);
-    saveDb();
+    db.run('DELETE FROM leads WHERE id = ?', [numericId]);
+    await saveDb();
     return true;
   } catch (err) {
     console.warn(`deleteLead(${id}) failed:`, err.message);
@@ -336,13 +581,17 @@ module.exports = {
   authenticateUser,
   getUserByEmail,
   upsertGoogleUser,
+  createSession,
+  getSessionUser,
+  destroySession,
   setSetting,
   getSetting,
   deleteSetting,
   getAllLeads,
+  getLeadById,
+  getQueueLeads,
   insertLead,
   updateLeadStatus,
   updateLeadContent,
   deleteLead,
 };
-

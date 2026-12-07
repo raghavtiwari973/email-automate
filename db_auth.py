@@ -1,5 +1,6 @@
 import sqlite3
 import hashlib
+import hmac
 import os
 import secrets
 from pathlib import Path
@@ -31,7 +32,29 @@ def init_db():
     conn.close()
 
 def _hash_password(password: str, salt: str) -> str:
+    """scrypt hash, compatible with the Node implementation."""
+    derived = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt.encode("utf-8"),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=64,
+    )
+    return "scrypt$" + derived.hex()
+
+
+def _legacy_hash(password: str, salt: str) -> str:
     return hashlib.sha256((password + salt).encode("utf-8")).hexdigest()
+
+
+def _verify_password(password: str, salt: str, stored_hash: str) -> tuple[bool, bool]:
+    """Return (is_valid, needs_upgrade)."""
+    if not stored_hash:
+        return False, False
+    if stored_hash.startswith("scrypt$"):
+        return hmac.compare_digest(_hash_password(password, salt), stored_hash), False
+    return hmac.compare_digest(_legacy_hash(password, salt), stored_hash), True
 
 def register_user(name: str, email: str, password: str) -> tuple[bool, str, Optional[Dict[str, Any]]]:
     email = email.strip().lower()
@@ -80,10 +103,22 @@ def authenticate_user(email: str, password: str) -> tuple[bool, str, Optional[Di
 
     salt = user_row["salt"]
     expected_hash = user_row["password_hash"]
-    given_hash = _hash_password(password, salt)
+    is_valid, needs_upgrade = _verify_password(password, salt, expected_hash)
 
-    if given_hash != expected_hash:
+    if not is_valid:
         return False, "Incorrect password. Please try again.", None
+
+    if needs_upgrade:
+        try:
+            conn = get_db_connection()
+            conn.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (_hash_password(password, salt), user_row["id"]),
+            )
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
 
     user = {
         "id": user_row["id"],

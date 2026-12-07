@@ -8,11 +8,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 class GeminiAgent:
-    def __init__(self, api_key: Optional[str] = None, model_name: str = "gemini-3.5-flash-lite"):
+    DEFAULT_MODEL = "gemini-2.5-flash"
+
+    def __init__(self, api_key: Optional[str] = None, model_name: Optional[str] = None):
         self.api_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
-        self.model_name = model_name
+        self.model_name = model_name or os.getenv("GEMINI_MODEL") or self.DEFAULT_MODEL
         self.client = None
         self._init_client()
+
+    def _model_candidates(self) -> list:
+        seen = []
+        for name in (self.model_name, os.getenv("GEMINI_MODEL"), self.DEFAULT_MODEL, "gemini-2.0-flash", "gemini-flash-latest"):
+            if name and name not in seen:
+                seen.append(name)
+        return seen
 
     def _init_client(self):
         if not self.api_key:
@@ -86,7 +95,7 @@ Do NOT output any markdown backticks outside the JSON.
 """
         parsed = {}
         if self.client:
-            models_to_try = [self.model_name, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+            models_to_try = self._model_candidates()
             for m in models_to_try:
                 try:
                     response = self.client.models.generate_content(
@@ -200,7 +209,7 @@ Do NOT output markdown backticks or commentary outside JSON.
 
         parsed = {}
         if self.client:
-            models_to_try = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-flash-lite-latest"]
+            models_to_try = self._model_candidates()
             for m in models_to_try:
                 try:
                     response = self.client.models.generate_content(

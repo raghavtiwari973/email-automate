@@ -3,6 +3,16 @@ const path = require('path');
 
 const ROOT = __dirname;
 
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (m) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[m]));
+}
+
 const SAPCON_PRODUCT_LINKS = {
   radar: 'https://www.sapconinstruments.com/products/radar-level-transmitter-slk',
   'radar level transmitter': 'https://www.sapconinstruments.com/products/radar-level-transmitter-slk',
@@ -76,9 +86,20 @@ function renderSapconEmail({
   const sWebUrl = 'https://www.sapconinstruments.com';
 
   const resolvedProductUrl = productUrl || getProductUrl(productName);
+  const safeProductUrl = escapeHtml(encodeURI(String(resolvedProductUrl || '#')));
+  const safeProductName = escapeHtml(productName);
+  const safeApplicationNote = escapeHtml(applicationNote);
+  const safePitch = escapeHtml(personalizedPitch).replace(/\r?\n/g, '<br>');
+  const safeName = escapeHtml(sName);
+  const safeDesig = escapeHtml(sDesig);
+  const safePhone = escapeHtml(sPhone);
+  const safeWeb = escapeHtml(sWeb);
+  const safeWebUrl = escapeHtml(encodeURI(String(sWebUrl || '#')));
 
   const imgLogo = forEmailCid ? 'cid:image1' : '/' + logoImageRel.replace(/^\/+/, '');
   const imgProduct = forEmailCid ? 'cid:image2' : '/' + productImageRel.replace(/^\/+/, '');
+  const safeImgLogo = escapeHtml(imgLogo);
+  const safeImgProduct = escapeHtml(imgProduct);
 
   let nameClean = (recipientName || '').trim();
   let salutation = 'Dear Sir/Madam,';
@@ -90,16 +111,18 @@ function renderSapconEmail({
     }
   }
 
+  const safeSalutation = escapeHtml(salutation);
+
   const pitchHtml = personalizedPitch
-    ? `<p style="margin:12pt 0; line-height:1.5; color:#2d3748;">${personalizedPitch}</p>`
+    ? `<p style="margin:12pt 0; line-height:1.5; color:#2d3748;">${safePitch}</p>`
     : '';
 
   let flyerHtml = '';
   if (includeFlyer) {
     flyerHtml = `
     <div class="product-image-wrap" style="background-color:#ffffff; padding:12pt 20pt 16pt 20pt; text-align:center;">
-      <a href="${resolvedProductUrl}" target="_blank">
-        <img src="${imgProduct}" alt="${productName}" style="max-width:520px; width:100%; height:auto; border-radius:6px; border:1px solid #edf2f7; display:inline-block;">
+      <a href="${safeProductUrl}" target="_blank">
+        <img src="${safeImgProduct}" alt="${safeProductName}" style="max-width:520px; width:100%; height:auto; border-radius:6px; border:1px solid #edf2f7; display:inline-block;">
       </a>
     </div>
     `;
@@ -108,8 +131,8 @@ function renderSapconEmail({
     <div style="padding:4pt 24pt 16pt 24pt;">
       <div style="background-color:#f8fafc; border:1px solid #e2e8f0; border-left:4px solid #0f2c59; border-radius:6px; padding:12px 18px;">
         <span style="font-size:10pt; color:#4a5568;">Recommended Product:</span>
-        <strong style="font-size:11pt; color:#0f2c59; display:block; margin:2px 0 6px 0;">${productName}</strong>
-        <a href="${resolvedProductUrl}" target="_blank" style="display:inline-block; font-size:9.5pt; font-weight:700; color:#0f2c59; text-decoration:underline;">
+        <strong style="font-size:11pt; color:#0f2c59; display:block; margin:2px 0 6px 0;">${safeProductName}</strong>
+        <a href="${safeProductUrl}" target="_blank" style="display:inline-block; font-size:9.5pt; font-weight:700; color:#0f2c59; text-decoration:underline;">
           View Technical Specifications on SAPCON &rarr;
         </a>
       </div>
@@ -221,9 +244,9 @@ function renderSapconEmail({
 <body>
   <div class="email-container">
     <div class="email-body">
-      <p>${salutation}</p>
+      <p>${safeSalutation}</p>
       <p>Greetings from <strong>SAPCON Instruments Pvt. Ltd.</strong></p>
-      <p style="margin-top:12pt;">Please find attached our product details featuring the <a href="${resolvedProductUrl}" target="_blank" style="color:#0f2c59; font-weight:700; text-decoration:underline;">${productName}</a> for ${applicationNote}.</p>
+      <p style="margin-top:12pt;">${includeFlyer ? 'Please find attached' : 'Please find below'} our product details featuring the <a href="${safeProductUrl}" target="_blank" style="color:#0f2c59; font-weight:700; text-decoration:underline;">${safeProductName}</a> for ${safeApplicationNote}.</p>
       ${pitchHtml}
       <p style="margin-top:12pt;">We would be pleased to support your project and regular instrumentation requirements and provide further technical or commercial details based on your application.</p>
       <p style="margin-top:12pt; margin-bottom:0;">Looking forward to your requirements.</p>
@@ -235,16 +258,16 @@ function renderSapconEmail({
       <table class="sig-table">
         <tr>
           <td class="sig-logo-td">
-            <img src="${imgLogo}" alt="SAPCON Instruments Official Logo">
+            <img src="${safeImgLogo}" alt="SAPCON Instruments Official Logo">
           </td>
           <td class="sig-info-td">
             <div class="sig-thanks">Thanks &amp; Regards,</div>
-            <div class="sig-name">${sName}</div>
-            <div class="sig-desig">${sDesig}</div>
+            <div class="sig-name">${safeName}</div>
+            <div class="sig-desig">${safeDesig}</div>
             <div class="sig-company">SAPCON Instruments Pvt. Ltd.</div>
             <div class="sig-contact">
-              P: ${sPhone}<br>
-              W: <a href="${sWebUrl}" class="sig-link" target="_blank">${sWeb}</a>
+              P: ${safePhone}<br>
+              W: <a href="${safeWebUrl}" class="sig-link" target="_blank">${safeWeb}</a>
             </div>
           </td>
         </tr>
@@ -263,5 +286,6 @@ function renderSapconEmail({
 module.exports = {
   renderSapconEmail,
   getProductUrl,
+  escapeHtml,
   SAPCON_PRODUCT_LINKS,
 };

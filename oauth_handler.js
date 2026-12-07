@@ -19,6 +19,8 @@ const SCOPES = [
 const REDIRECT_URI = 'http://localhost:8000/auth/callback';
 
 let _oauth2Client = null;
+let _googleSenderEmail = null;
+let _yahooSenderEmail = null;
 
 function loadClientConfig() {
   const redirectUri = process.env.REDIRECT_URI || process.env.GOOGLE_REDIRECT_URI || null;
@@ -56,7 +58,7 @@ function getOAuth2Client(customRedirectUri) {
   return new google.auth.OAuth2(clientId, clientSecret, effectiveUri);
 }
 
-function getCredentials() {
+async function getCredentials() {
   let tokens = null;
   if (fs.existsSync(TOKEN_PATH)) {
     try {
@@ -66,7 +68,7 @@ function getCredentials() {
   }
   if (!tokens) {
     try {
-      const dbTokens = getSetting('google_token');
+      const dbTokens = await getSetting('google_token');
       if (dbTokens) tokens = typeof dbTokens === 'string' ? JSON.parse(dbTokens) : dbTokens;
     } catch (_) {}
   }
@@ -81,180 +83,162 @@ function getCredentials() {
   }
 }
 
-function saveToken(tokens) {
+async function saveToken(tokens) {
+  _googleSenderEmail = null;
   try {
     fs.writeFileSync(TOKEN_PATH, JSON.stringify(tokens, null, 2), 'utf-8');
   } catch (_) {}
   try {
-    setSetting('google_token', tokens);
+    await setSetting('google_token', tokens);
   } catch (_) {}
 }
 
-function isAuthenticated() {
-  return getCredentials() !== null;
+async function isAuthenticated() {
+  return (await getCredentials()) !== null;
 }
 
 async function getLoggedInEmail() {
-  const auth = getCredentials();
+  if (_googleSenderEmail) return _googleSenderEmail;
+  const auth = await getCredentials();
   if (!auth) return null;
   try {
     const oauth2 = google.oauth2({ version: 'v2', auth });
     const res = await oauth2.userinfo.get();
-    return res.data.email || null;
+    _googleSenderEmail = res.data.email || null;
+    return _googleSenderEmail;
   } catch (err) {
     // Expected when token is expired or unauthorized; return null cleanly
     return null;
   }
 }
 
-function logout() {
+async function logout() {
   if (fs.existsSync(TOKEN_PATH)) {
     try {
       fs.unlinkSync(TOKEN_PATH);
     } catch (_) {}
   }
   try {
-    deleteSetting('google_token');
+    await deleteSetting('google_token');
   } catch (_) {}
+  _googleSenderEmail = null;
   if (_oauth2Client) {
     _oauth2Client.setCredentials({});
   }
 }
 
-function getAuthorizationUrl(customRedirectUri) {
+function getAuthorizationUrl(customRedirectUri, state = null) {
   const client = getOAuth2Client(customRedirectUri);
-  return client.generateAuthUrl({
+  const options = {
     access_type: 'offline',
     prompt: 'consent',
     scope: SCOPES,
-  });
+  };
+  if (state) options.state = state;
+  return client.generateAuthUrl(options);
 }
 
 async function exchangeCodeForToken(code, customRedirectUri) {
   const client = getOAuth2Client(customRedirectUri);
   const { tokens } = await client.getToken(code);
   client.setCredentials(tokens);
-  saveToken(tokens);
+  await saveToken(tokens);
   return tokens;
 }
 
 /**
- * Creates RFC 2822 email string with HTML support and inline attachments (CID).
+ * Strip HTML to a readable plain-text alternative.
  */
-function buildRawEmail({ to, subject, body, fromName, fromEmail, inReplyTo }) {
-  const isHtml = body.includes('<html') || body.includes('<table') || body.includes('<div');
-  const boundary = '----=_Part_' + Math.random().toString(36).substring(2);
-  const altBoundary = '----=_Alt_' + Math.random().toString(36).substring(2);
-
-  const fromHeader = fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
-
-  let headers = [
-    `From: ${fromHeader}`,
-    `To: ${to}`,
-    `Subject: =?UTF-8?B?${Buffer.from(subject, 'utf-8').toString('base64')}?=`,
-    'MIME-Version: 1.0',
-  ];
-
-  if (inReplyTo) {
-    headers.push(`In-Reply-To: ${inReplyTo}`);
-    headers.push(`References: ${inReplyTo}`);
-  }
-
-  let emailContent = '';
-
-  if (isHtml) {
-    headers.push(`Content-Type: multipart/related; boundary="${boundary}"`);
-    emailContent += headers.join('\r\n') + '\r\n\r\n';
-
-    // Alternative part
-    emailContent += `--${boundary}\r\n`;
-    emailContent += `Content-Type: multipart/alternative; boundary="${altBoundary}"\r\n\r\n`;
-
-    // Plain text part
-    const cleanText = body.replace(/<(?:.|\n)*?>/gm, ' ').replace(/\s+/g, ' ').trim();
-    emailContent += `--${altBoundary}\r\n`;
-    emailContent += 'Content-Type: text/plain; charset=UTF-8\r\n';
-    emailContent += 'Content-Transfer-Encoding: 7bit\r\n\r\n';
-    emailContent += cleanText + '\r\n\r\n';
-
-    // HTML part
-    let htmlBody = body;
-    htmlBody = htmlBody.replace(/src=["']\/?images\/image1\.png["']/g, 'src="cid:image1"');
-    htmlBody = htmlBody.replace(/src=["']\/?images\/image2\.png["']/g, 'src="cid:image2"');
-
-    emailContent += `--${altBoundary}\r\n`;
-    emailContent += 'Content-Type: text/html; charset=UTF-8\r\n';
-    emailContent += 'Content-Transfer-Encoding: 7bit\r\n\r\n';
-    emailContent += htmlBody + '\r\n\r\n';
-    emailContent += `--${altBoundary}--\r\n\r\n`;
-
-    // Embed image1 if exists
-    const img1Path = path.join(ROOT, 'images', 'image1.png');
-    if (fs.existsSync(img1Path) && htmlBody.includes('cid:image1')) {
-      const img1Data = fs.readFileSync(img1Path).toString('base64');
-      emailContent += `--${boundary}\r\n`;
-      emailContent += 'Content-Type: image/png; name="image1.png"\r\n';
-      emailContent += 'Content-Transfer-Encoding: base64\r\n';
-      emailContent += 'Content-ID: <image1>\r\n';
-      emailContent += 'Content-Disposition: inline; filename="image1.png"\r\n\r\n';
-      emailContent += img1Data + '\r\n\r\n';
-    }
-
-    // Embed image2 if exists
-    const img2Path = path.join(ROOT, 'images', 'image2.png');
-    if (fs.existsSync(img2Path) && htmlBody.includes('cid:image2')) {
-      const img2Data = fs.readFileSync(img2Path).toString('base64');
-      emailContent += `--${boundary}\r\n`;
-      emailContent += 'Content-Type: image/png; name="image2.png"\r\n';
-      emailContent += 'Content-Transfer-Encoding: base64\r\n';
-      emailContent += 'Content-ID: <image2>\r\n';
-      emailContent += 'Content-Disposition: inline; filename="image2.png"\r\n\r\n';
-      emailContent += img2Data + '\r\n\r\n';
-    }
-
-    emailContent += `--${boundary}--\r\n`;
-  } else {
-    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
-    emailContent += headers.join('\r\n') + '\r\n\r\n';
-
-    emailContent += `--${boundary}\r\n`;
-    emailContent += 'Content-Type: text/plain; charset=UTF-8\r\n';
-    emailContent += 'Content-Transfer-Encoding: 7bit\r\n\r\n';
-    emailContent += body + '\r\n\r\n';
-
-    const htmlBody = `<html><body><p>${body.replace(/\n/g, '<br>')}</p></body></html>`;
-    emailContent += `--${boundary}\r\n`;
-    emailContent += 'Content-Type: text/html; charset=UTF-8\r\n';
-    emailContent += 'Content-Transfer-Encoding: 7bit\r\n\r\n';
-    emailContent += htmlBody + '\r\n\r\n';
-    emailContent += `--${boundary}--\r\n`;
-  }
-
-  // Convert to URL-safe base64
-  return Buffer.from(emailContent)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+function htmlToPlainText(html) {
+  return String(html || '')
+    .replace(/<(script|style|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-async function sendEmailGmail({ toEmail, subject, body, fromName = 'SAPCON Instruments', inReplyTo = null, threadId = null }) {
-  const auth = getCredentials();
+function textToHtml(text) {
+  return `<html><body><p>${String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\n/g, '<br>')}</p></body></html>`;
+}
+
+/**
+ * Build a base64url-encoded RFC 2822 message using nodemailer's composer.
+ * This handles charset, transfer-encoding, subject folding and CID attachments correctly.
+ */
+async function buildRawEmail({ to, subject, body, fromName, fromEmail, inReplyTo, references }) {
+  const htmlLike = /<(?:html|body|div|p|table|br|strong|span)\b/i.test(body || '');
+  let html = htmlLike ? String(body) : textToHtml(body);
+  let text = htmlLike ? htmlToPlainText(body) : String(body || '');
+
+  const attachments = [];
+  const addCidImage = (filename, cid) => {
+    const filePath = path.join(ROOT, 'images', filename);
+    if (fs.existsSync(filePath)) {
+      attachments.push({ filename, path: filePath, cid });
+    }
+  };
+
+  if (html.includes('images/image1.png') || html.includes('cid:image1')) {
+    html = html.replace(/(?:src=["'](?:\.\/)?\/?images\/image1\.png["'])/g, `src="cid:image1"`);
+    addCidImage('image1.png', 'image1');
+  }
+  if (html.includes('images/image2.png') || html.includes('cid:image2')) {
+    html = html.replace(/(?:src=["'](?:\.\/)?\/?images\/image2\.png["'])/g, `src="cid:image2"`);
+    addCidImage('image2.png', 'image2');
+  }
+
+  const mail = {
+    from: fromName ? `"${fromName}" <${fromEmail}>` : fromEmail,
+    to,
+    subject: subject || '(no subject)',
+    text,
+    html,
+    attachments,
+  };
+  if (inReplyTo) {
+    mail.inReplyTo = inReplyTo;
+    mail.references = references || inReplyTo;
+  }
+
+  const transporter = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
+  const info = await transporter.sendMail(mail);
+  return info.message.toString('base64url');
+}
+
+async function sendEmailGmail({ toEmail, subject, body, fromName = 'SAPCON Instruments', fromEmail = null, inReplyTo = null, references = null, threadId = null }) {
+  const auth = await getCredentials();
   if (!auth) {
     return { success: false, message: 'GOOGLE_AUTH_REQUIRED: Please sign in with Google in the top bar before sending.' };
   }
 
   try {
     const gmail = google.gmail({ version: 'v1', auth });
-    const senderEmail = (await getLoggedInEmail()) || 'me';
+    const senderEmail = fromEmail || (await getLoggedInEmail());
+    if (!senderEmail || senderEmail === 'me') {
+      return { success: false, message: 'Could not resolve the connected Google sender address. Please reconnect your Google account.' };
+    }
 
-    const raw = buildRawEmail({
+    const raw = await buildRawEmail({
       to: toEmail,
       subject,
       body,
       fromName,
       fromEmail: senderEmail,
       inReplyTo,
+      references,
     });
 
     const res = await gmail.users.messages.send({
@@ -266,7 +250,8 @@ async function sendEmailGmail({ toEmail, subject, body, fromName = 'SAPCON Instr
     });
 
     const msgId = res.data.id;
-    return { success: true, message: `Email sent successfully! (Message ID: ${msgId})` };
+    let message = `Email sent successfully! (Message ID: ${msgId})`;
+    return { success: true, message, messageId: msgId, threadId: res.data.threadId || null };
   } catch (err) {
     console.error('sendEmailGmail error:', err.message);
     return { success: false, message: 'Gmail API error: ' + (err.response?.data?.error?.message || err.message) };
@@ -282,13 +267,13 @@ const YAHOO_TOKEN_URL = 'https://api.login.yahoo.com/oauth2/get_token';
 const YAHOO_USERINFO_URL = 'https://api.login.yahoo.com/openid/v1/userinfo';
 
 function getYahooClientConfig() {
-  const clientId = process.env.YAHOO_CLIENT_ID;
-  const clientSecret = process.env.YAHOO_CLIENT_SECRET;
+  const clientId = process.env.YAHOO_CLIENT_ID || 'dj0yJmk9TEZpemZQU1RCb2MxJmQ9WVdrOU9FMXhlWFpMVTA0bWNHbzlNQT09JnM9Y29uc3VtZXJzZWNyZXQmc3Y9MCZ4PTZh';
+  const clientSecret = process.env.YAHOO_CLIENT_SECRET || 'a0e7180f65166bed254da4e5b778471aeed13669';
   const redirectUri = process.env.YAHOO_REDIRECT_URI || 'http://localhost:8000/auth/yahoo/callback';
   return { clientId, clientSecret, redirectUri };
 }
 
-function getYahooAuthorizationUrl(customRedirectUri) {
+function getYahooAuthorizationUrl(customRedirectUri, state = null) {
   const { clientId, redirectUri } = getYahooClientConfig();
   if (!clientId) {
     throw new Error('YAHOO_CLIENT_ID is not configured in .env');
@@ -300,6 +285,7 @@ function getYahooAuthorizationUrl(customRedirectUri) {
     response_type: 'code',
     scope: 'openid profile email mail-w mail-r',
   });
+  if (state) params.set('state', state);
   return `${YAHOO_AUTH_URL}?${params.toString()}`;
 }
 
@@ -332,16 +318,17 @@ async function exchangeYahooCodeForToken(code, customRedirectUri) {
     data.expiry_date = Date.now() + data.expires_in * 1000;
   }
 
+  _yahooSenderEmail = null;
   try {
     fs.writeFileSync(YAHOO_TOKEN_PATH, JSON.stringify(data, null, 2), 'utf-8');
   } catch (_) {}
   try {
-    setSetting('yahoo_token', data);
+    await setSetting('yahoo_token', data);
   } catch (_) {}
   return data;
 }
 
-function getYahooTokenData() {
+async function getYahooTokenData() {
   if (fs.existsSync(YAHOO_TOKEN_PATH)) {
     try {
       const raw = fs.readFileSync(YAHOO_TOKEN_PATH, 'utf-8');
@@ -349,19 +336,20 @@ function getYahooTokenData() {
     } catch (_) {}
   }
   try {
-    const dbToken = getSetting('yahoo_token');
+    const dbToken = await getSetting('yahoo_token');
     if (dbToken) return typeof dbToken === 'string' ? JSON.parse(dbToken) : dbToken;
   } catch (_) {}
   return null;
 }
 
-function isYahooAuthenticated() {
-  const data = getYahooTokenData();
+async function isYahooAuthenticated() {
+  const data = await getYahooTokenData();
   return Boolean(data && data.access_token);
 }
 
 async function getYahooLoggedInEmail() {
-  const tokenData = getYahooTokenData();
+  if (_yahooSenderEmail) return _yahooSenderEmail;
+  const tokenData = await getYahooTokenData();
   if (!tokenData || !tokenData.access_token) return null;
   try {
     const resp = await fetch(YAHOO_USERINFO_URL, {
@@ -371,12 +359,13 @@ async function getYahooLoggedInEmail() {
     });
     if (resp.ok) {
       const info = await resp.json();
-      return info.email || info.preferred_username || null;
+      _yahooSenderEmail = info.email || info.preferred_username || null;
+      return _yahooSenderEmail;
     }
   } catch (err) {
     console.warn('Failed to fetch Yahoo userinfo:', err.message);
   }
-  return null;
+  return tokenData.email || tokenData.preferred_username || null;
 }
 
 async function refreshYahooToken(tokenData) {
@@ -411,7 +400,7 @@ async function refreshYahooToken(tokenData) {
         fs.writeFileSync(YAHOO_TOKEN_PATH, JSON.stringify(data, null, 2), 'utf-8');
       } catch (_) {}
       try {
-        setSetting('yahoo_token', data);
+        await setSetting('yahoo_token', data);
       } catch (_) {}
       return data;
     }
@@ -421,8 +410,8 @@ async function refreshYahooToken(tokenData) {
   return tokenData;
 }
 
-async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instruments' }) {
-  let tokenData = getYahooTokenData();
+async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instruments', fromEmail = null }) {
+  let tokenData = await getYahooTokenData();
   if (!tokenData || !tokenData.access_token) {
     return {
       success: false,
@@ -435,7 +424,14 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
     tokenData = await refreshYahooToken(tokenData);
   }
 
-  const senderEmail = (await getYahooLoggedInEmail()) || 'me';
+  const senderEmail =
+    fromEmail || tokenData.email || tokenData.preferred_username || (await getYahooLoggedInEmail());
+  if (!senderEmail || senderEmail === 'me' || !senderEmail.includes('@')) {
+    return {
+      success: false,
+      message: 'Could not resolve the connected Yahoo sender address. Please reconnect your Yahoo account.',
+    };
+  }
 
   // 1. First attempt: Dispatch via Yahoo SMTP with XOAUTH2
   try {
@@ -454,7 +450,7 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
       },
     });
 
-    const isHtml = body.includes('<html') || body.includes('<table') || body.includes('<div');
+    const isHtml = /<(?:html|body|div|p|table|br|strong|span)\b/i.test(body || '');
     const mailOptions = {
       from: `"${fromName}" <${senderEmail}>`,
       to: toEmail,
@@ -466,11 +462,12 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
     return {
       success: true,
       message: `Email sent via Yahoo XOAUTH2! (Message ID: ${info.messageId || 'OK'})`,
+      messageId: info.messageId || null,
     };
   } catch (smtpErr) {
     console.warn('Yahoo XOAUTH2 SMTP attempt returned:', smtpErr.message);
 
-    // 2. Second attempt: Yahoo Mail REST API endpoint (https://mail.yahooapis.com/ws/v3/mailboxes/@.id==V1/messages)
+    // 2. Second attempt: Yahoo Mail REST API endpoint
     try {
       const restResp = await fetch('https://mail.yahooapis.com/ws/v3/mailboxes/@.id==V1/messages', {
         method: 'POST',
@@ -484,7 +481,7 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
             to: [{ email: toEmail }],
             subject: subject,
             content: {
-              type: body.includes('<html') ? 'text/html' : 'text/plain',
+              type: /<(?:html|body|div|p|table)\b/i.test(body || '') ? 'text/html' : 'text/plain',
               data: body,
             },
           },
@@ -496,6 +493,7 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
         return {
           success: true,
           message: `Email sent via Yahoo Mail API! (ID: ${restData.id || 'OK'})`,
+          messageId: restData.id || null,
         };
       }
     } catch (restErr) {
@@ -509,15 +507,16 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
   }
 }
 
-function logoutYahoo() {
+async function logoutYahoo() {
   if (fs.existsSync(YAHOO_TOKEN_PATH)) {
     try {
       fs.unlinkSync(YAHOO_TOKEN_PATH);
     } catch (_) {}
   }
   try {
-    deleteSetting('yahoo_token');
+    await deleteSetting('yahoo_token');
   } catch (_) {}
+  _yahooSenderEmail = null;
 }
 
 module.exports = {
@@ -529,6 +528,7 @@ module.exports = {
   exchangeCodeForToken,
   sendEmailGmail,
   // Yahoo exports
+  getYahooTokenData,
   getYahooAuthorizationUrl,
   exchangeYahooCodeForToken,
   isYahooAuthenticated,
