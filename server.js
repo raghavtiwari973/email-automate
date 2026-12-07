@@ -5,6 +5,40 @@ const crypto = require('crypto');
 const multer = require('multer');
 require('dotenv').config();
 
+// Clerk SDK initialization for authentication
+const { Clerk } = require('@clerk/clerk-sdk-node');
+const clerk = new Clerk({
+  secretKey: process.env.CLERK_SECRET_KEY,
+  // publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+});
+
+// Basic Clerk user check - to be implemented with session tokens
+async function getClerkUser() {
+  try {
+    // TODO: Implement Clerk session verification
+    return null;
+  } catch (error) {
+    console.error('Clerk user fetch error:', error);
+    return null;
+  }
+}
+
+// Clerk auth middleware - checks for Clerk session
+function clerkAuthMiddleware(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer')) {
+      const token = authHeader.split(' ')[1];
+      // TODO: Verify Clerk token and set req.clerkUser
+      req.clerkUser = null;
+    }
+    next();
+  } catch (error) {
+    console.error('Clerk middleware error:', error);
+    next();
+  }
+}
+
 const {
   identifyColumns,
   loadDataFile,

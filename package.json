@@ -21,6 +21,7 @@
     "nodemailer": "^10.2.0",
     "serverless-http": "^4.0.0",
     "sql.js": "^1.15.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "@clerk/clerk-sdk-node": "^4.8.0"
   }
 }
