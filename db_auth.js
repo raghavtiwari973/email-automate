@@ -109,6 +109,30 @@ async function initDb() {
         sent_timestamp TEXT DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      CREATE TABLE IF NOT EXISTS reply_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        inbox_uid TEXT DEFAULT '',
+        message_id TEXT DEFAULT '',
+        from_name TEXT DEFAULT '',
+        from_email TEXT NOT NULL,
+        subject TEXT DEFAULT '',
+        incoming_body TEXT DEFAULT '',
+        reply_subject TEXT DEFAULT '',
+        reply_body TEXT DEFAULT '',
+        status TEXT DEFAULT 'Pending Approval',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        sent_at TEXT DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS cloud_files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        original_name TEXT NOT NULL,
+        stored_name TEXT NOT NULL,
+        mime_type TEXT DEFAULT 'application/pdf',
+        original_size INTEGER DEFAULT 0,
+        size INTEGER DEFAULT 0,
+        uploaded_by TEXT DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
     `);
     await saveDb();
     return db;
@@ -425,6 +449,22 @@ async function getSetting(key) {
   }
 }
 
+async function getSettingsByPrefix(prefix) {
+  await initDb();
+  if (!db) return [];
+  try {
+    const stmt = db.prepare('SELECT key, value FROM app_settings WHERE key LIKE ?');
+    stmt.bind([`${String(prefix || '')}%`]);
+    const rows = [];
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    stmt.free();
+    return rows;
+  } catch (err) {
+    console.warn(`getSettingsByPrefix(${prefix}) failed:`, err.message);
+    return [];
+  }
+}
+
 async function deleteSetting(key) {
   await initDb();
   if (!db) return false;
@@ -575,6 +615,235 @@ async function deleteLead(id) {
   }
 }
 
+// ──────────────────────────────────────────────
+// Inbox reply queue
+// ──────────────────────────────────────────────
+
+async function insertReplyDraft({
+  inbox_uid = '',
+  message_id = '',
+  from_name = '',
+  from_email = '',
+  subject = '',
+  incoming_body = '',
+  reply_subject = '',
+  reply_body = '',
+  status = 'Pending Approval',
+} = {}) {
+  await initDb();
+  if (!db) return null;
+  try {
+    db.run(
+      `INSERT INTO reply_queue (inbox_uid, message_id, from_name, from_email, subject, incoming_body, reply_subject, reply_body, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [String(inbox_uid), String(message_id), from_name, from_email, subject, incoming_body, reply_subject, reply_body, status]
+    );
+    const stmt = db.prepare('SELECT last_insert_rowid() AS id');
+    stmt.step();
+    const id = stmt.getAsObject().id;
+    stmt.free();
+    await saveDb();
+    return id;
+  } catch (err) {
+    console.warn('insertReplyDraft failed:', err.message);
+    return null;
+  }
+}
+
+async function getReplyQueue(limit = 200) {
+  await initDb();
+  if (!db) return [];
+  try {
+    const stmt = db.prepare('SELECT * FROM reply_queue ORDER BY id DESC LIMIT ?');
+    stmt.bind([Number(limit) || 200]);
+    const rows = [];
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    stmt.free();
+    return rows;
+  } catch (err) {
+    console.warn('getReplyQueue failed:', err.message);
+    return [];
+  }
+}
+
+async function getReplyById(id) {
+  await initDb();
+  if (!db) return null;
+  try {
+    const stmt = db.prepare('SELECT * FROM reply_queue WHERE id = ?');
+    stmt.bind([Number(id)]);
+    if (stmt.step()) {
+      const row = stmt.getAsObject();
+      stmt.free();
+      return row;
+    }
+    stmt.free();
+    return null;
+  } catch (err) {
+    console.warn('getReplyById failed:', err.message);
+    return null;
+  }
+}
+
+async function findReplyByMessageId(messageId) {
+  await initDb();
+  if (!db || !messageId) return null;
+  try {
+    const stmt = db.prepare('SELECT id FROM reply_queue WHERE message_id = ? LIMIT 1');
+    stmt.bind([String(messageId)]);
+    let id = null;
+    if (stmt.step()) id = stmt.getAsObject().id;
+    stmt.free();
+    return id;
+  } catch (err) {
+    console.warn('findReplyByMessageId failed:', err.message);
+    return null;
+  }
+}
+
+async function updateReplyDraft(id, { reply_subject, reply_body }) {
+  await initDb();
+  if (!db) return false;
+  try {
+    db.run('UPDATE reply_queue SET reply_subject = ?, reply_body = ? WHERE id = ?', [
+      String(reply_subject ?? ''),
+      String(reply_body ?? ''),
+      Number(id),
+    ]);
+    await saveDb();
+    return true;
+  } catch (err) {
+    console.warn('updateReplyDraft failed:', err.message);
+    return false;
+  }
+}
+
+async function setReplyStatus(id, status, sentAt = null) {
+  await initDb();
+  if (!db) return false;
+  try {
+    db.run('UPDATE reply_queue SET status = ?, sent_at = ? WHERE id = ?', [
+      String(status),
+      sentAt || (status === 'Sent' ? new Date().toISOString() : ''),
+      Number(id),
+    ]);
+    await saveDb();
+    return true;
+  } catch (err) {
+    console.warn('setReplyStatus failed:', err.message);
+    return false;
+  }
+}
+
+async function deleteReply(id) {
+  await initDb();
+  if (!db) return false;
+  try {
+    db.run('DELETE FROM reply_queue WHERE id = ?', [Number(id)]);
+    await saveDb();
+    return true;
+  } catch (err) {
+    console.warn('deleteReply failed:', err.message);
+    return false;
+  }
+}
+
+// ──────────────────────────────────────────────
+// Cloud storage files
+// ──────────────────────────────────────────────
+
+async function insertCloudFile({
+  original_name = '',
+  stored_name = '',
+  mime_type = 'application/pdf',
+  original_size = 0,
+  size = 0,
+  uploaded_by = '',
+} = {}) {
+  await initDb();
+  if (!db) return null;
+  try {
+    db.run(
+      `INSERT INTO cloud_files (original_name, stored_name, mime_type, original_size, size, uploaded_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [String(original_name), String(stored_name), String(mime_type), Number(original_size) || 0, Number(size) || 0, String(uploaded_by)]
+    );
+    const stmt = db.prepare('SELECT last_insert_rowid() AS id');
+    stmt.step();
+    const id = stmt.getAsObject().id;
+    stmt.free();
+    await saveDb();
+    return id;
+  } catch (err) {
+    console.warn('insertCloudFile failed:', err.message);
+    return null;
+  }
+}
+
+async function getCloudFiles(query = '') {
+  await initDb();
+  if (!db) return [];
+  try {
+    const q = String(query || '').trim();
+    const stmt = q
+      ? db.prepare('SELECT * FROM cloud_files WHERE original_name LIKE ? ORDER BY id DESC')
+      : db.prepare('SELECT * FROM cloud_files ORDER BY id DESC');
+    stmt.bind(q ? [`%${q}%`] : []);
+    const rows = [];
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    stmt.free();
+    return rows;
+  } catch (err) {
+    console.warn('getCloudFiles failed:', err.message);
+    return [];
+  }
+}
+
+async function getCloudFileById(id) {
+  await initDb();
+  if (!db) return null;
+  try {
+    const stmt = db.prepare('SELECT * FROM cloud_files WHERE id = ?');
+    stmt.bind([Number(id)]);
+    if (stmt.step()) {
+      const row = stmt.getAsObject();
+      stmt.free();
+      return row;
+    }
+    stmt.free();
+    return null;
+  } catch (err) {
+    console.warn('getCloudFileById failed:', err.message);
+    return null;
+  }
+}
+
+async function updateCloudFileStorage(id, storedName, size) {
+  await initDb();
+  if (!db) return false;
+  try {
+    db.run('UPDATE cloud_files SET stored_name = ?, size = ? WHERE id = ?', [String(storedName), Number(size) || 0, Number(id)]);
+    await saveDb();
+    return true;
+  } catch (err) {
+    console.warn('updateCloudFileStorage failed:', err.message);
+    return false;
+  }
+}
+
+async function deleteCloudFile(id) {
+  await initDb();
+  if (!db) return false;
+  try {
+    db.run('DELETE FROM cloud_files WHERE id = ?', [Number(id)]);
+    await saveDb();
+    return true;
+  } catch (err) {
+    console.warn('deleteCloudFile failed:', err.message);
+    return false;
+  }
+}
+
 module.exports = {
   initDb,
   registerUser,
@@ -586,6 +855,7 @@ module.exports = {
   destroySession,
   setSetting,
   getSetting,
+  getSettingsByPrefix,
   deleteSetting,
   getAllLeads,
   getLeadById,
@@ -594,4 +864,16 @@ module.exports = {
   updateLeadStatus,
   updateLeadContent,
   deleteLead,
+  insertReplyDraft,
+  getReplyQueue,
+  getReplyById,
+  findReplyByMessageId,
+  updateReplyDraft,
+  setReplyStatus,
+  deleteReply,
+  insertCloudFile,
+  getCloudFiles,
+  getCloudFileById,
+  deleteCloudFile,
+  updateCloudFileStorage,
 };

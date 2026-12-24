@@ -849,7 +849,7 @@
         ══════════════════════════════════════════════════════════════ */
         .inquiry-split-view {
             display: grid;
-            grid-template-columns: 38% 62%;
+            grid-template-columns: minmax(370px, 42%) 1fr;
             gap: 20px;
             align-items: start;
             min-height: 640px;
@@ -872,60 +872,268 @@
             justify-content: space-between;
             gap: 10px;
         }
+        .inbox-toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .inbox-toolbar-title {
+            font-weight: 700;
+            font-size: 13.5px;
+            color: var(--navy-primary);
+            white-space: nowrap;
+        }
+        .inbox-count-chip {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--blue-action);
+            background: var(--blue-subtle);
+            border-radius: 999px;
+            padding: 2px 9px;
+            white-space: nowrap;
+        }
+        .inbox-icon-btn {
+            border: 1px solid var(--border-light);
+            background: var(--surface);
+            color: var(--text-secondary);
+            border-radius: var(--radius-sm);
+            width: 28px;
+            height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.15s ease;
+        }
+        .inbox-icon-btn:hover {
+            color: var(--blue-action);
+            border-color: var(--blue-action);
+        }
+        .inbox-search-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border-light);
+            background: var(--surface);
+        }
+        .inbox-search-wrap svg {
+            width: 14px;
+            height: 14px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+        .inbox-search-input {
+            flex: 1;
+            border: none;
+            outline: none;
+            font-size: 12.5px;
+            color: var(--text-dark);
+            background: transparent;
+            font-family: inherit;
+        }
         .inbox-scroll-list {
             max-height: 680px;
             overflow-y: auto;
         }
+        .inbox-filters {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border-light);
+            background: var(--surface);
+        }
+        .inbox-filter-chip {
+            border: 1px solid var(--border-light);
+            background: var(--surface);
+            color: var(--text-secondary);
+            border-radius: 999px;
+            padding: 4px 12px;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s ease;
+        }
+        .inbox-filter-chip:hover {
+            border-color: var(--blue-action);
+            color: var(--blue-action);
+        }
+        .inbox-filter-chip.active {
+            background: var(--navy-primary);
+            border-color: var(--navy-primary);
+            color: #ffffff;
+        }
+        .inbox-group-label {
+            padding: 10px 16px 7px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            background: var(--surface-subtle);
+            border-bottom: 1px solid var(--border-light);
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
         .inbox-message-row {
+            display: flex;
+            gap: 12px;
             padding: 14px 16px;
             border-bottom: 1px solid var(--border-light);
+            border-left: 3px solid transparent;
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: background-color 0.15s ease;
+            position: relative;
         }
         .inbox-message-row:hover {
             background-color: var(--surface-hover);
         }
+        .inbox-message-row.unread {
+            background-color: var(--blue-subtle);
+            border-left-color: var(--blue-action);
+        }
         .inbox-message-row.selected {
             background-color: var(--blue-subtle);
-            border-left: 3px solid var(--blue-action);
+            box-shadow: inset 3px 0 0 var(--navy-primary);
+        }
+        .inbox-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--blue-subtle);
+            color: var(--blue-action);
+            font-weight: 700;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .inbox-row-main {
+            flex: 1;
+            min-width: 0;
         }
         .inbox-row-header {
             display: flex;
-            align-items: center;
+            align-items: baseline;
             justify-content: space-between;
-            margin-bottom: 4px;
+            gap: 8px;
+            margin-bottom: 2px;
         }
         .inbox-sender-name {
-            font-weight: 600;
-            font-size: 13px;
+            font-weight: 700;
+            font-size: 13.5px;
             color: var(--navy-primary);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            max-width: 170px;
+            min-width: 0;
         }
-        .inbox-date-txt {
-            font-size: 11.5px;
+        .inbox-message-row.unread .inbox-sender-name {
+            font-weight: 800;
+        }
+        .inbox-sender-email {
+            font-size: 11px;
             color: var(--text-muted);
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 3px;
+        }
+        .inbox-date-txt {
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-light);
+            border-radius: 999px;
+            padding: 2px 8px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .inbox-message-row.unread .inbox-date-txt {
+            color: var(--blue-action);
+            border-color: var(--blue-border);
         }
         .inbox-subject-line {
             font-size: 13px;
             font-weight: 500;
             color: var(--text-dark);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin-bottom: 4px;
-        }
-        .inbox-preview-snippet {
-            font-size: 12px;
-            color: var(--text-secondary);
             line-height: 1.4;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
+            margin-bottom: 3px;
+        }
+        .inbox-message-row.unread .inbox-subject-line {
+            font-weight: 700;
+            color: var(--navy-primary);
+        }
+        .inbox-preview-snippet {
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .inbox-preview-snippet.inbox-preview-empty {
+            color: var(--text-muted);
+            font-style: italic;
+        }
+        .inbox-tags {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: 7px;
+        }
+        .inbox-tag {
+            font-size: 10px;
+            font-weight: 700;
+            border-radius: 999px;
+            padding: 2px 8px;
+            border: 1px solid var(--border-light);
+            background: var(--surface-subtle);
+            color: var(--text-secondary);
+        }
+        .inbox-tag.tag-new {
+            color: #ffffff;
+            background: var(--blue-action);
+            border-color: var(--blue-action);
+        }
+        .inbox-tag.tag-cc {
+            color: #8a5a00;
+            background: #fff4d6;
+            border-color: #f0d48a;
+        }
+        .inbox-tag.tag-internal {
+            color: #14632f;
+            background: #e6f4ea;
+            border-color: #bfe3cc;
+        }
+        .inbox-unread-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--blue-action);
+            flex-shrink: 0;
+            margin-top: 6px;
+        }
+        .inbox-list-footer {
+            padding: 8px 14px;
+            font-size: 11px;
+            color: var(--text-muted);
+            background: var(--surface-subtle);
+            border-top: 1px solid var(--border-light);
+            text-align: center;
         }
 
         /* Right Panel: Selected Email & Technical Response */
@@ -936,6 +1144,55 @@
             padding: 24px;
             box-shadow: var(--shadow-card);
             min-height: 640px;
+        }
+        .mail-detail-header {
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border-light);
+            margin-bottom: 16px;
+        }
+        .mail-detail-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--blue-subtle);
+            color: var(--blue-action);
+            font-weight: 800;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .mail-detail-subject {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--navy-primary);
+            line-height: 1.35;
+            margin: 0;
+        }
+        .mail-detail-senderline {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            align-items: center;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            margin-top: 5px;
+        }
+        .mail-detail-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-light);
+            border-radius: 999px;
+            padding: 2px 10px;
+            font-size: 11.5px;
+            color: var(--text-secondary);
         }
         .inquiry-meta-box {
             padding: 16px;
@@ -1174,7 +1431,7 @@
             </div>
 
             <!-- Account Sign In / Sign Up Button -->
-            <button class="btn-action-secondary" id="btnUserAccount" onclick="openAuthModal('login')" style="display:inline-flex; align-items:center; gap:6px; font-weight:600; padding:6px 12px; font-size:12.5px;">
+            <button class="btn-action-secondary" id="btnUserAccount" onclick="handleProfileClick()" style="display:inline-flex; align-items:center; gap:6px; font-weight:600; padding:6px 12px; font-size:12.5px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                 Sign In / Sign Up
             </button>
@@ -1227,6 +1484,29 @@
                     </div>
                     <span class="nav-counter" id="sidebarInboxCount" style="display:none;">0</span>
                 </a>
+
+                <a class="nav-item" id="navItemReplies" onclick="navigateTo('replies')">
+                    <div class="nav-item-left">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <polyline points="9 17 4 12 9 7"></polyline>
+                            <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
+                        </svg>
+                        <span class="nav-item-text">Inbox Mail Replies</span>
+                    </div>
+                    <span class="nav-counter" id="sidebarReplyCount" style="display:none;">0</span>
+                </a>
+
+                <a class="nav-item" id="navItemStorage" onclick="navigateTo('storage')">
+                    <div class="nav-item-left">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M22 12H2"></path>
+                            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                            <line x1="6" y1="16" x2="6.01" y2="16"></line>
+                            <line x1="10" y1="16" x2="10.01" y2="16"></line>
+                        </svg>
+                        <span class="nav-item-text">Cloud Storage</span>
+                    </div>
+                </a>
             </div>
 
             <div class="sidebar-section">
@@ -1239,6 +1519,19 @@
                             <polyline points="2 12 12 17 22 12"></polyline>
                         </svg>
                         <span class="nav-item-text">Product Solutions Catalog</span>
+                    </div>
+                </a>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">Account</div>
+                <a class="nav-item" id="navItemSettings" onclick="openSettingsModal()">
+                    <div class="nav-item-left">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                        <span class="nav-item-text">Settings &amp; SMTP</span>
                     </div>
                 </a>
             </div>
@@ -1305,7 +1598,7 @@
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
                         </div>
                         <div class="metric-value" id="metricSentCount">0</div>
-                        <div class="metric-caption">Successfully dispatched via Google</div>
+                        <div class="metric-caption">Successfully dispatched via SMTP</div>
                     </div>
                     <div class="metric-card">
                         <div class="metric-label">
@@ -1403,7 +1696,7 @@
                     <div class="option-panel option-panel-warning">
                         <div class="option-info">
                             <div class="option-title">Direct Send Mode (Skip Review Stage)</div>
-                            <div class="option-desc">When enabled, AI will draft and dispatch emails immediately via Google OAuth without waiting in the outbox queue.</div>
+                            <div class="option-desc">When enabled, AI will draft and dispatch emails immediately via SMTP without waiting in the outbox queue.</div>
                         </div>
                         <label style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; cursor:pointer;">
                             <input type="checkbox" id="chkAutoSendBatch" style="width:17px; height:17px; cursor:pointer;">
@@ -1538,13 +1831,31 @@
                     <!-- Left Panel: Email Inquiry List -->
                     <div class="inbox-list-column">
                         <div class="inbox-toolbar">
-                            <span style="font-weight:600; font-size:13px; color:var(--navy-primary);">Incoming Messages</span>
-                            <span style="font-size:12px; color:var(--text-secondary);" id="inboxCountLabel">0 messages</span>
+                            <div class="inbox-toolbar-left">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--blue-action); flex-shrink:0;"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+                                <span class="inbox-toolbar-title">Inbox</span>
+                                <span class="inbox-count-chip" id="inboxCountLabel">0 messages</span>
+                            </div>
+                            <button class="inbox-icon-btn" onclick="loadInboxMessages()" title="Refresh inbox">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+                            </button>
+                        </div>
+                        <div class="inbox-search-wrap">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input class="inbox-search-input" id="inboxSearchInput" placeholder="Search sender, subject or content…" oninput="filterInboxMessages()">
+                        </div>
+                        <div class="inbox-filters" id="inboxFilters">
+                            <button type="button" class="inbox-filter-chip active" data-filter="all" onclick="setInboxFilter('all')">All mails</button>
+                            <button type="button" class="inbox-filter-chip" data-filter="unread" onclick="setInboxFilter('unread')">Unread <span id="inboxUnreadCount"></span></button>
+                            <button type="button" class="inbox-filter-chip" data-filter="cc" onclick="setInboxFilter('cc')">CC mails</button>
+                            <button type="button" class="inbox-filter-chip" data-filter="internal" onclick="setInboxFilter('internal')">Internal</button>
                         </div>
 
                         <div class="inbox-scroll-list" id="inboxMessagesContainer">
                             <!-- Populated dynamically -->
                         </div>
+
+                        <div class="inbox-list-footer" id="inboxListFooter">No messages loaded</div>
 
                         <!-- Empty Inbox State -->
                         <div class="empty-state-panel" id="inboxEmptyState" style="display:none; border:none; padding:40px 16px;">
@@ -1553,7 +1864,7 @@
                                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
                             </svg>
                             <div class="empty-state-title" style="font-size:14px;">No customer inquiries found</div>
-                            <p class="empty-state-desc" style="font-size:12px; margin-bottom:12px;">Messages received by your authenticated Google Account will appear here.</p>
+                            <p class="empty-state-desc" style="font-size:12px; margin-bottom:12px;">Messages from your connected mailbox (IMAP with app password, or Google account) will appear here.</p>
                             <button class="btn-action-secondary btn-table-action" onclick="loadInboxMessages()">Refresh Inbox</button>
                         </div>
                     </div>
@@ -1571,10 +1882,15 @@
 
                         <!-- Selected Email Viewer & Composer (Hidden by default) -->
                         <div id="emailPreviewWorkspace" style="display:none;">
-                            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
-                                <div>
-                                    <h3 style="font-size:18px; font-weight:700; color:var(--navy-primary);" id="detailSubject">Subject</h3>
-                                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:4px;" id="detailDate">Received date</div>
+                            <div class="mail-detail-header">
+                                <div class="mail-detail-avatar" id="detailAvatar">?</div>
+                                <div style="flex:1; min-width:0;">
+                                    <h3 class="mail-detail-subject" id="detailSubject">Subject</h3>
+                                    <div class="mail-detail-senderline">
+                                        <span id="detailFrom" style="font-weight:600; color:var(--text-dark);">sender@client.com</span>
+                                        <span class="mail-detail-chip" id="detailFromEmail">sender@client.com</span>
+                                        <span id="detailDate">Received date</span>
+                                    </div>
                                 </div>
                                 <button class="btn-action-primary" id="btnGenerateReplyAI" onclick="requestAIReplyDraft()">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1584,14 +1900,22 @@
                                 </button>
                             </div>
 
-                            <div class="inquiry-meta-box">
+                            <div class="inquiry-meta-box" id="detailMetaBox" style="display:none;">
                                 <div class="inquiry-meta-row">
-                                    <span class="inquiry-meta-label">From:</span>
-                                    <span class="inquiry-meta-value" id="detailFrom">sender@client.com</span>
+                                    <span class="inquiry-meta-label">From</span>
+                                    <span class="inquiry-meta-value" id="detailMetaFrom">—</span>
+                                </div>
+                                <div class="inquiry-meta-row" id="detailMetaToRow">
+                                    <span class="inquiry-meta-label">To</span>
+                                    <span class="inquiry-meta-value" id="detailMetaTo">—</span>
+                                </div>
+                                <div class="inquiry-meta-row" id="detailMetaCcRow">
+                                    <span class="inquiry-meta-label">Cc</span>
+                                    <span class="inquiry-meta-value" id="detailMetaCc">—</span>
                                 </div>
                                 <div class="inquiry-meta-row">
-                                    <span class="inquiry-meta-label">Email ID:</span>
-                                    <span class="inquiry-meta-value" id="detailFromEmail" style="font-family:'JetBrains Mono', monospace; font-size:12px;">sender@client.com</span>
+                                    <span class="inquiry-meta-label">Date</span>
+                                    <span class="inquiry-meta-value" id="detailMetaDate">—</span>
                                 </div>
                             </div>
 
@@ -1651,6 +1975,143 @@
                             <div style="font-weight:600; font-size:14px; color:var(--navy-primary);" id="inboxLoaderHeader">Formulating Technical Response…</div>
                             <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;" id="inboxLoaderSub">Matching process specifications against SAPCON instrumentation</div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════
+                 SCREEN: INBOX MAIL REPLIES (AI DRAFT QUEUE)
+            ══════════════════════════════════════════════════════════ -->
+            <section id="viewReplies" class="workbench-view">
+                <div class="breadcrumb-bar">
+                    <span>Workspace</span>
+                    <span>/</span>
+                    <span>Inbox Mail Replies</span>
+                </div>
+
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title">Inbox Mail Replies</h1>
+                        <p class="page-description">AI-drafted replies to incoming mail. Nothing is sent until you approve it.</p>
+                    </div>
+                    <div class="page-header-actions">
+                        <button class="btn-action-secondary" onclick="loadReplyQueue()">
+                            Refresh
+                        </button>
+                        <button class="btn-action-primary" id="btnScanInboxNow" onclick="scanInboxNow()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+                            </svg>
+                            Scan Inbox Now
+                        </button>
+                    </div>
+                </div>
+
+                <div class="enterprise-card" style="padding:0; overflow:hidden;">
+                    <div class="card-title-bar" style="padding:16px 20px; margin:0; border-bottom:1px solid var(--border-light);">
+                        <div>
+                            <div class="card-heading">Reply Approval Queue</div>
+                            <div class="card-subheading">Drafts generated from new inbox mail - review, edit, then approve to send.</div>
+                        </div>
+                        <span class="badge pending" id="replyPendingBadge">0 pending</span>
+                    </div>
+
+                    <div class="table-responsive" style="border:none; border-radius:0;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>From</th>
+                                    <th>Original Subject</th>
+                                    <th>Reply Subject</th>
+                                    <th>Created</th>
+                                    <th>Status</th>
+                                    <th style="text-align:right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="repliesTableBody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="empty-state-panel" id="repliesEmptyState" style="display:none; border:none; margin:0;">
+                        <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <polyline points="9 17 4 12 9 7"></polyline>
+                            <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
+                        </svg>
+                        <div class="empty-state-title">No reply drafts yet</div>
+                        <p class="empty-state-desc">AI replies to new inbox mail appear here. Enable auto-scan in Settings or press Scan Inbox Now.</p>
+                        <button class="btn-action-primary" onclick="scanInboxNow()">Scan Inbox Now</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ══════════════════════════════════════════════════════════
+                 SCREEN: CLOUD STORAGE (PDF DOCUMENTS)
+            ══════════════════════════════════════════════════════════ -->
+            <section id="viewStorage" class="workbench-view">
+                <div class="breadcrumb-bar">
+                    <span>Workspace</span>
+                    <span>/</span>
+                    <span>Cloud Storage</span>
+                </div>
+
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title">Cloud Storage</h1>
+                        <p class="page-description">Upload any PDF or file — PDFs compress automatically, sab kuch seedha Supabase Storage mein store hota hai, aur PDFs AI mail drafting ke liye train bhi hote hain.</p>
+                    </div>
+                    <div class="page-header-actions">
+                        <input type="file" id="storageFileInput" style="display:none;" onchange="uploadStorageFile(this)">
+                        <button class="btn-action-secondary" id="storageMigrateBtn" onclick="migrateStorageToSupabase()" title="Purani local files ko Supabase me move karo (compressed)">Move existing to Supabase</button>
+                        <button class="btn-action-primary" onclick="document.getElementById('storageFileInput').click()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                            Upload File
+                        </button>
+                    </div>
+                </div>
+
+                <div class="enterprise-card" style="padding:0; overflow:hidden;">
+                    <div class="card-title-bar" style="padding:16px 20px; margin:0; border-bottom:1px solid var(--border-light);">
+                        <div>
+                            <div class="card-heading">Stored Documents</div>
+                            <div class="card-subheading" id="storageModeLabel">PDFs are compressed on upload when possible.</div>
+                        </div>
+                        <div class="inbox-search-wrap" style="border:none; padding:0; min-width:240px;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input class="inbox-search-input" id="storageSearchInput" placeholder="Search files…" oninput="loadStorageFiles()">
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="border:none; border-radius:0;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>File</th>
+                                    <th>Original Size</th>
+                                    <th>Stored Size</th>
+                                    <th>Uploaded By</th>
+                                    <th>Date</th>
+                                    <th style="text-align:right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="storageTableBody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="empty-state-panel" id="storageEmptyState" style="display:none; border:none; margin:0;">
+                        <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                        <div class="empty-state-title">No documents stored yet</div>
+                        <p class="empty-state-desc">Upload any file — PDFs will be compressed, stored directly in Supabase, and used to train AI mail drafting automatically.</p>
+                        <button class="btn-action-primary" onclick="document.getElementById('storageFileInput').click()">Upload File</button>
                     </div>
                 </div>
             </section>
@@ -1719,11 +2180,422 @@
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
             </div>
-            <div class="modal-body" id="catalogModalContent" style="max-height:65vh; overflow-y:auto;">
-                <!-- Filled via /api/profile -->
+            <div class="modal-body" style="max-height:72vh; overflow-y:auto;">
+                <!-- AI MAIL TRAINING: user brief/prompt + PDF training status -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-bottom:16px; background:#ffffff;">
+                    <div style="font-weight:700; font-size:14px; color:var(--navy-primary);">How should AI draft every mail?</div>
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:4px; line-height:1.5;">
+                        Yahan ek brief / prompt likho — har naya draft (Outbox aur Inbox replies) isi hisaab se bnega. AI isi brief aur neeche trained PDFs ke hisaab se train hoga.
+                    </div>
+                    <textarea class="form-control" id="catalogBriefInput" rows="5" maxlength="4000" style="margin-top:10px; font-size:12.5px; line-height:1.55;" placeholder="Example: Mails hamesha simple English me, 4-5 short lines me likho. Pehle customer ki problem samjho, phir ek right product suggest karo, last me ek clear question poochho. Zyada technical shabd mat rakho, mail padhne me aasan aur saaf lage."></textarea>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                        <button type="button" class="btn-action-secondary btn-table-action" onclick="setCatalogBriefPreset('simple')">Preset: Simple &amp; Short</button>
+                        <button type="button" class="btn-action-secondary btn-table-action" onclick="setCatalogBriefPreset('technical')">Preset: Technical Detailed</button>
+                        <button type="button" class="btn-action-secondary btn-table-action" onclick="setCatalogBriefPreset('followup')">Preset: Follow-up Style</button>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap;">
+                        <span id="catalogTrainingStatus" style="font-size:12px; color:var(--text-secondary);">Loading training status…</span>
+                        <button type="button" class="btn-action-primary btn-table-action" id="catalogBriefSaveBtn" onclick="saveCatalogBrief()">Save Brief &amp; Train AI</button>
+                    </div>
+
+                    <div style="margin-top:14px; border-top:1px solid var(--border-light); padding-top:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+                            <div>
+                                <div style="font-weight:700; font-size:13px; color:var(--navy-primary);">PDF Training (Cloud Storage)</div>
+                                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Har PDF upload automatically train hota hai. Purani PDFs train karne ke liye yeh button dabao.</div>
+                            </div>
+                            <button type="button" class="btn-action-secondary btn-table-action" id="catalogTrainPdfsBtn" onclick="trainCatalogPdfs()">Train All PDFs</button>
+                        </div>
+                        <div id="catalogPdfTrainingList" style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
+                            <span style="font-size:12px; color:var(--text-muted);">Loading…</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="font-weight:700; font-size:14px; color:var(--navy-primary); margin-bottom:10px;">Current Product Catalog</div>
+                <div id="catalogModalContent">
+                    <!-- Filled via /api/profile -->
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn-action-secondary" onclick="closeProductCatalogModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         MODAL: SETTINGS (SENDER PROFILE & SMTP APP PASSWORD)
+    ══════════════════════════════════════════════════════════════ -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal-dialog" style="max-width:720px;">
+            <div class="modal-header">
+                <div>
+                    <h3 style="font-size:17px; font-weight:700; color:var(--navy-primary);">Settings</h3>
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Sender profile &amp; SMTP app-password configuration</div>
+                </div>
+                <button class="btn-action-secondary btn-table-action" onclick="closeSettingsModal()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body" style="max-height:70vh; overflow-y:auto;">
+
+                <!-- Sender Profile -->
+                <div id="settingsProfileCard" style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-bottom:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Sender Profile</span>
+                        <span style="font-size:11.5px; color:var(--text-muted);">Shown on outgoing emails</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Full Name</label>
+                            <input type="text" class="form-control" id="setSenderName" placeholder="Your full name">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Designation</label>
+                            <input type="text" class="form-control" id="setSenderDesignation" placeholder="Your designation">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Sender Email</label>
+                            <input type="email" class="form-control" id="setSenderEmail" placeholder="you@yourcompany.com">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Phone</label>
+                            <input type="text" class="form-control" id="setSenderPhone" placeholder="+91 ...">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Company Contact Email</label>
+                            <input type="email" class="form-control" id="setContactEmail" placeholder="contact@yourcompany.com">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Call To Action</label>
+                            <input type="text" class="form-control" id="setCallToAction" placeholder="Are you open for a quick call?">
+                        </div>
+                    </div>
+                    <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                        <button class="btn-action-primary btn-table-action" onclick="saveProfileFromUI()">Save Profile</button>
+                    </div>
+                </div>
+
+                <!-- Email Signature -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-bottom:18px;" id="settingsSignatureCard">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Email Signature</span>
+                        <span id="signatureStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
+                        Automatically appended at the bottom of your email replies with clean formatting.
+                    </div>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dark); margin-bottom:12px; cursor:pointer;">
+                        <input type="checkbox" id="sigEnabledToggle" style="accent-color:var(--action-blue);" onchange="updateSignatureLivePreview()">
+                        Include signature in outgoing replies
+                    </label>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Signature Text</label>
+                        <textarea class="form-control" id="sigTextInput" rows="5" style="font-size:12.5px; line-height:1.55;" placeholder="Best Regards,&#10;Your Name&#10;Designation&#10;SAPCON Instruments Pvt. Ltd.&#10;P: +91-...&#10;W: sapconinstruments.com" oninput="updateSignatureLivePreview()"></textarea>
+                    </div>
+                    <div style="margin-bottom:12px;">
+                        <div style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted); margin-bottom:6px;">Client Preview</div>
+                        <div id="sigLivePreview" style="background:#ffffff; border:1px solid var(--border-light); border-radius:var(--radius-md); padding:12px 14px; font-family:'Segoe UI', Roboto, Arial, sans-serif;"></div>
+                    </div>
+                    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="resetSignatureToDefault()">Reset to Profile Default</button>
+                        <button class="btn-action-primary btn-table-action" onclick="saveSignatureFromUI()">Save Signature</button>
+                    </div>
+                </div>
+
+                <!-- Mail Account (shared by SMTP + IMAP) -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Mail Account</span>
+                        <span style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--blue-subtle); color:var(--blue-action);">SMTP + IMAP</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">
+                        One email and app password for both sending (SMTP) and reading (IMAP). Yahoo: Account Security &rarr; Generate app password.
+                    </div>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Mail Provider</label>
+                        <select class="form-control" id="mailProviderSelect" onchange="applyMailProvider()">
+                            <option value="yahoo">Yahoo Mail</option>
+                            <option value="gmail">Gmail</option>
+                            <option value="outlook">Outlook / Microsoft 365</option>
+                            <option value="zoho">Zoho Mail</option>
+                            <option value="custom">Custom SMTP / IMAP</option>
+                        </select>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Email / Username</label>
+                            <input type="email" class="form-control" id="mailAccountUser" placeholder="you@yahoo.com">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">App Password</label>
+                            <input type="password" class="form-control" id="mailAccountPass" placeholder="App password" autocomplete="new-password">
+                        </div>
+                    </div>
+                    <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                        <button class="btn-action-primary btn-table-action" onclick="saveMailSettingsFromUI()">Save Mail Settings</button>
+                    </div>
+                </div>
+
+                <!-- SMTP Sending -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">SMTP Sending</span>
+                        <span id="smtpStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">SMTP Host</label>
+                            <input type="text" class="form-control" id="smtpHost" placeholder="smtp.mail.yahoo.com" value="smtp.mail.yahoo.com">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Port</label>
+                            <input type="number" class="form-control" id="smtpPort" placeholder="465" value="465">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Encryption</label>
+                            <select class="form-control" id="smtpSecure">
+                                <option value="true">SSL/TLS (465)</option>
+                                <option value="false">STARTTLS (587)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">From Email (optional)</label>
+                            <input type="email" class="form-control" id="smtpFromEmail" placeholder="Defaults to username">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">From Name (optional)</label>
+                            <input type="text" class="form-control" id="smtpFromName" placeholder="SAPCON Instruments">
+                        </div>
+                    </div>
+                    <div style="margin-top:14px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="clearSmtpFromUI()">Remove Saved</button>
+                        <button class="btn-action-secondary btn-table-action" onclick="testSmtpFromUI()">Send Test Email</button>
+                    </div>
+                </div>
+
+                <!-- Inbox Reading (IMAP) -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Inbox Reading (IMAP)</span>
+                        <span id="imapStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">IMAP Host</label>
+                            <input type="text" class="form-control" id="imapHost" placeholder="imap.mail.yahoo.com" value="imap.mail.yahoo.com">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Port</label>
+                            <input type="number" class="form-control" id="imapPort" placeholder="993" value="993">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Encryption</label>
+                            <select class="form-control" id="imapSecure">
+                                <option value="true">SSL/TLS (993)</option>
+                                <option value="false">STARTTLS (143)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="margin-top:14px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="clearImapFromUI()">Remove Saved</button>
+                        <button class="btn-action-secondary btn-table-action" onclick="testImapFromUI()">Test Connection</button>
+                    </div>
+                </div>
+
+                <!-- AI Provider -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">AI Provider</span>
+                        <span id="aiStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:12px;">
+                        Works with any OpenAI-compatible API: OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Together, Ollama, LM Studio… Base URL usually ends with <code>/v1</code>.
+                    </div>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Base URL</label>
+                        <input type="text" class="form-control" id="aiBaseUrl" placeholder="https://api.openai.com/v1">
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">API Key</label>
+                            <input type="password" class="form-control" id="aiApiKey" placeholder="sk-..." autocomplete="new-password">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label">Model</label>
+                            <input type="text" class="form-control" id="aiModel" placeholder="gpt-4o-mini / llama3 / deepseek-chat">
+                        </div>
+                    </div>
+                    <div style="margin-top:14px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="clearAiFromUI()">Remove Saved</button>
+                        <button class="btn-action-secondary btn-table-action" onclick="testAiFromUI()">Test Connection</button>
+                        <button class="btn-action-primary btn-table-action" onclick="saveAiFromUI()">Save AI</button>
+                    </div>
+                </div>
+
+                <!-- Inbox Automation -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Inbox Automation</span>
+                        <span id="automationStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dark); margin-bottom:8px; cursor:pointer;">
+                        <input type="checkbox" id="autoScanToggle" style="accent-color:var(--action-blue);">
+                        Auto-scan inbox every 10 seconds
+                    </label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dark); margin-bottom:8px; cursor:pointer;">
+                        <input type="checkbox" id="autoDraftToggle" style="accent-color:var(--action-blue);">
+                        Analyze new mail and draft AI replies into the queue
+                    </label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dark); cursor:pointer;">
+                        <input type="checkbox" id="autoSendToggle" style="accent-color:var(--action-blue);">
+                        Auto-send replies without approval (not recommended)
+                    </label>
+                    <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="resetScanBaselineFromUI()">Reset Scan Baseline</button>
+                        <button class="btn-action-primary btn-table-action" onclick="saveAutomationFromUI()">Save Automation</button>
+                    </div>
+                </div>
+
+                <!-- Website Knowledge -->
+                <div style="border:1px solid var(--border-light); border-radius:var(--radius-md); padding:16px; margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-weight:700; font-size:13.5px; color:var(--navy-primary);">Website Knowledge</span>
+                        <span id="knowledgeStatusBadge" style="font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary);">Loading…</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
+                        The AI reads these websites before writing mail - scraped content is injected into every prompt.
+                    </div>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Website URLs (one per line)</label>
+                        <textarea class="form-control" id="knowledgeUrls" rows="2" placeholder="https://www.sapconinstruments.com/"></textarea>
+                    </div>
+                    <div id="knowledgeMeta" style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;"></div>
+                    <div style="display:flex; justify-content:flex-end;">
+                        <button class="btn-action-primary btn-table-action" onclick="refreshKnowledgeFromUI()">Scrape &amp; Update Knowledge</button>
+                    </div>
+                </div>
+
+            </div>
+            <div class="modal-footer">
+                <button class="btn-action-secondary" onclick="closeSettingsModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         MODAL: PDF PREVIEW (CLOUD STORAGE)
+    ══════════════════════════════════════════════════════════════ -->
+    <div class="modal-overlay" id="storagePreviewModal">
+        <div class="modal-dialog" style="max-width:900px;">
+            <div class="modal-header">
+                <div style="min-width:0;">
+                    <h3 style="font-size:15px; font-weight:700; color:var(--navy-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="storagePreviewTitle">Document</h3>
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;" id="storagePreviewMeta"></div>
+                </div>
+                <button class="btn-action-secondary btn-table-action" onclick="closeStoragePreview()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body" style="padding:0;">
+                <iframe id="storagePreviewFrame" title="PDF preview" style="width:100%; height:68vh; border:none; background:#fff; display:block;"></iframe>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-action-secondary" onclick="closeStoragePreview()">Close</button>
+                <button class="btn-action-primary" id="storagePreviewDownload">Download</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         MODAL: USER PROFILE
+    ══════════════════════════════════════════════════════════════ -->
+    <div class="modal-overlay" id="profileModal">
+        <div class="modal-dialog" style="max-width:430px;">
+            <div class="modal-header">
+                <div style="display:flex; gap:12px; align-items:center; min-width:0;">
+                    <div class="mail-detail-avatar" id="profileModalAvatar" style="width:42px; height:42px; font-size:14px;">U</div>
+                    <div style="min-width:0;">
+                        <h3 style="font-size:16px; font-weight:700; color:var(--navy-primary); margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="profileModalName">User</h3>
+                        <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="profileModalEmail">email@example.com</div>
+                    </div>
+                </div>
+                <button class="btn-action-secondary btn-table-action" onclick="closeProfileModal()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="inquiry-meta-box" style="margin-bottom:0;">
+                    <div class="inquiry-meta-row">
+                        <span class="inquiry-meta-label">Designation</span>
+                        <span class="inquiry-meta-value" id="profileModalDesignation">-</span>
+                    </div>
+                    <div class="inquiry-meta-row">
+                        <span class="inquiry-meta-label">Phone</span>
+                        <span class="inquiry-meta-value" id="profileModalPhone">-</span>
+                    </div>
+                    <div class="inquiry-meta-row">
+                        <span class="inquiry-meta-label">Sending</span>
+                        <span class="inquiry-meta-value" id="profileModalSmtp">-</span>
+                    </div>
+                    <div class="inquiry-meta-row">
+                        <span class="inquiry-meta-label">Inbox</span>
+                        <span class="inquiry-meta-value" id="profileModalImap">-</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-action-secondary" onclick="closeProfileModal()">Close</button>
+                <button class="btn-action-primary" onclick="openSettingsFromProfile()">Settings</button>
+                <button class="btn-action-danger" onclick="signOutFromProfile()">Sign Out</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         MODAL: REVIEW AI REPLY DRAFT
+    ══════════════════════════════════════════════════════════════ -->
+    <div class="modal-overlay" id="replyReviewModal">
+        <div class="modal-dialog" style="max-width:760px;">
+            <div class="modal-header">
+                <div>
+                    <h3 style="font-size:16px; font-weight:700; color:var(--navy-primary);" id="replyModalSubject">Reply</h3>
+                    <div style="font-size:12.5px; color:var(--text-secondary); margin-top:2px;" id="replyModalFrom">From</div>
+                </div>
+                <button class="btn-action-secondary btn-table-action" onclick="closeReplyReviewModal()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Incoming Message</label>
+                    <div id="replyModalIncoming" style="max-height:180px; overflow:auto; background:var(--surface-subtle); border:1px solid var(--border-light); border-radius:var(--radius-md); padding:12px 14px; font-size:12.5px; line-height:1.55; white-space:pre-wrap; color:var(--text-secondary);"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Reply Subject</label>
+                    <input type="text" class="form-control" id="replyModalSubjectInput">
+                </div>
+                <div class="form-group" style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                        <label class="form-label" style="margin-bottom:0;">Reply Body</label>
+                        <div style="display:inline-flex; background:var(--surface-subtle); border:1px solid var(--border-light); border-radius:6px; padding:2px; gap:2px;">
+                            <button type="button" id="btnReplyModeEdit" onclick="setReplyModalMode('edit')" style="border:none; background:#ffffff; color:var(--navy-primary); font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:4px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.06);">Write / Edit</button>
+                            <button type="button" id="btnReplyModePreview" onclick="setReplyModalMode('preview')" style="border:none; background:transparent; color:var(--text-secondary); font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:4px; cursor:pointer;">Client Preview</button>
+                        </div>
+                    </div>
+                    <textarea class="form-control" id="replyModalBodyInput" rows="10" style="font-size:13.5px; line-height:1.65; font-family:inherit;" placeholder="Write your reply here in plain text…"></textarea>
+                    <iframe id="replyModalPreviewFrame" sandbox="allow-same-origin" style="display:none; width:100%; height:310px; border:1px solid var(--border-light); border-radius:var(--radius-md); background:#f8fafc;"></iframe>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11.5px; color:var(--text-muted);">
+                        <span>Write normally with blank lines between paragraphs. Your signature from Settings will be attached automatically.</span>
+                        <a href="javascript:void(0)" onclick="openSignatureSettingsFromReply()" style="color:var(--action-blue); font-weight:600; text-decoration:none; white-space:nowrap; margin-left:10px;">Edit Signature</a>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-action-secondary" onclick="saveReplyEdits()">Save Changes</button>
+                <button class="btn-action-success" onclick="approveReplyFromModal()">Approve &amp; Send</button>
             </div>
         </div>
     </div>
@@ -1766,11 +2638,11 @@
                 <form id="formWebSignup" onsubmit="handleWebSignupSubmit(event)" style="display:none;">
                     <div style="margin-bottom:12px;">
                         <label style="display:block; font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Full Name</label>
-                        <input type="text" id="webSignupName" required placeholder="e.g. Elvis Joseph" style="width:100%; padding:10px 12px; border:1px solid var(--border-light); border-radius:var(--radius-sm); font-size:13px; outline:none;">
+                        <input type="text" id="webSignupName" required placeholder="Your full name" style="width:100%; padding:10px 12px; border:1px solid var(--border-light); border-radius:var(--radius-sm); font-size:13px; outline:none;">
                     </div>
                     <div style="margin-bottom:12px;">
                         <label style="display:block; font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Email Address</label>
-                        <input type="email" id="webSignupEmail" required placeholder="e.g. elvis@sapconinstruments.com" style="width:100%; padding:10px 12px; border:1px solid var(--border-light); border-radius:var(--radius-sm); font-size:13px; outline:none;">
+                        <input type="email" id="webSignupEmail" required placeholder="you@yourcompany.com" style="width:100%; padding:10px 12px; border:1px solid var(--border-light); border-radius:var(--radius-sm); font-size:13px; outline:none;">
                     </div>
                     <div style="margin-bottom:12px;">
                         <label style="display:block; font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Password</label>
@@ -1783,10 +2655,10 @@
                     <button type="submit" class="btn-action-primary" id="btnWebSignupSubmit" style="width:100%; justify-content:center; padding:10px; margin-bottom:12px;">Create Account</button>
                 </form>
 
-                <div style="text-align:center; font-size:11.5px; color:var(--text-muted); margin:12px 0;">OR</div>
+                <div style="display:none; text-align:center; font-size:11.5px; color:var(--text-muted); margin:12px 0;">OR</div>
 
-                <!-- Google OAuth Option -->
-                <a href="/auth/login" class="btn-action-secondary" style="width:100%; justify-content:center; padding:10px; display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:var(--navy-primary); font-weight:600; margin-bottom:8px;">
+                <!-- Google OAuth Option (hidden: SMTP app-password sending is used instead) -->
+                <a href="/auth/login" class="btn-action-secondary" style="display:none; width:100%; justify-content:center; padding:10px; align-items:center; gap:8px; text-decoration:none; color:var(--navy-primary); font-weight:600; margin-bottom:8px;">
                     <svg width="15" height="15" viewBox="0 0 24 24">
                         <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                         <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -1796,8 +2668,8 @@
                     Continue with Google
                 </a>
 
-                <!-- Yahoo OAuth Option -->
-                <a href="/auth/yahoo" class="btn-action-secondary" style="width:100%; justify-content:center; padding:10px; display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:#6001D2; border-color:#7B0099; font-weight:600;">
+                <!-- Yahoo OAuth Option (hidden: SMTP app-password sending is used instead) -->
+                <a href="/auth/yahoo" class="btn-action-secondary" style="display:none; width:100%; justify-content:center; padding:10px; align-items:center; gap:8px; text-decoration:none; color:#6001D2; border-color:#7B0099; font-weight:600;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M14.73 12.87l4.98-9.87h-3.41l-3.26 6.94-3.28-6.94H6.3l4.99 9.87V21h3.44v-8.13zm6.27-4.14a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0z"/>
                     </svg>
@@ -1817,10 +2689,17 @@
         // Application State
         let currentQueue = [];
         let inboxCache = [];
+        let inboxLoadedOnce = false;
+        let inboxFilter = 'all';
+        let selectedInboxIndex = -1;
+        let currentReplies = [];
+        let activeReply = null;
         let activeDraft = null;
         let selectedInboxMsg = null;
         let isUserAuthenticated = false;
         let userEmailAddress = null;
+        let hasActiveSession = false;
+        let pendingSettingsOpen = false;
 
         // ──────────────────────────────────────────────
         // Initialization & Auth Checking
@@ -1829,6 +2708,7 @@
             initSidebar();
             checkAuthentication();
             loadQueueData();
+            loadReplyQueue();
             loadProfileReference();
 
             // Refresh queue interval if batch job is active
@@ -1906,10 +2786,15 @@
                     localStorage.setItem('sapcon_user', JSON.stringify(data.user));
                     showToast('Welcome back, ' + (data.user.name || data.user.email) + '!');
                     closeAuthModal();
-                    checkAuthentication();
+                    await checkAuthentication();
                     loadQueueData();
+                    if (pendingSettingsOpen) {
+                        pendingSettingsOpen = false;
+                        openSettingsModal();
+                    }
                 } else {
-                    alert('Sign In Failed: ' + (data.detail || data.message || 'Check your credentials'));
+                    const msg = data.detail || data.message || 'Check your credentials';
+                    alert('Sign In Failed: ' + msg + (/confirm/i.test(msg) ? '\n\nYour email is not confirmed yet. Open the confirmation link Supabase sent you, then sign in again.' : ''));
                 }
             } catch (err) {
                 alert('Sign in error: ' + err.message);
@@ -1947,11 +2832,22 @@
                 });
                 const data = await res.json();
                 if (res.ok && data.success) {
+                    if (!data.token) {
+                        // Supabase email confirmation is required before sign-in.
+                        showToast(data.message || 'Account created. Please confirm your email, then sign in.');
+                        switchAuthTab('login');
+                        document.getElementById('webLoginEmail').value = (data.user && data.user.email) || email;
+                        return;
+                    }
                     localStorage.setItem('sapcon_user', JSON.stringify(data.user));
                     showToast('Account registered successfully! Welcome, ' + data.user.name);
                     closeAuthModal();
-                    checkAuthentication();
+                    await checkAuthentication();
                     loadQueueData();
+                    if (pendingSettingsOpen) {
+                        pendingSettingsOpen = false;
+                        openSettingsModal();
+                    }
                 } else {
                     alert('Sign Up Failed: ' + (data.detail || data.message || 'Could not register'));
                 }
@@ -1968,7 +2864,8 @@
                 const res = await fetch('/auth/status');
                 const data = await res.json();
                 isUserAuthenticated = data.authenticated;
-                userEmailAddress = data.email;
+                hasActiveSession = Boolean(data.session);
+                userEmailAddress = data.authenticated ? data.email : null;
 
                 const storedUser = localStorage.getItem('sapcon_user') ? JSON.parse(localStorage.getItem('sapcon_user')) : null;
                 const badge = document.getElementById('headerAuthBadge');
@@ -1989,13 +2886,13 @@
 
                 // localStorage only provides a display name; the server session
                 // is what actually grants access to the workbench.
-                if (storedUser && storedUser.email && !userEmailAddress) {
+                if (isUserAuthenticated && storedUser && storedUser.email && !userEmailAddress) {
                     userEmailAddress = storedUser.email;
                 }
 
-                if (storedUser) {
+                if (isUserAuthenticated && storedUser) {
                     userBtn.textContent = '👤 ' + (storedUser.name || storedUser.email.split('@')[0]);
-                } else if (userEmailAddress) {
+                } else if (isUserAuthenticated && userEmailAddress) {
                     userBtn.textContent = '👤 ' + userEmailAddress.split('@')[0];
                 } else {
                     userBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> Sign In / Sign Up`;
@@ -2019,7 +2916,7 @@
             try {
                 await fetch('/auth/logout', { method: 'POST' });
                 localStorage.removeItem('sapcon_user');
-                showToast('Signed out of session and Google Account.');
+                showToast('Signed out of session.');
                 // Full reload clears cached leads/drafts from the page.
                 setTimeout(() => location.reload(), 400);
             } catch (err) {
@@ -2048,7 +2945,17 @@
             } else if (viewId === 'inquiries') {
                 document.getElementById('viewInquiries').classList.add('active');
                 document.getElementById('navItemInquiries').classList.add('active');
-                loadInboxMessages();
+                // Keep the inbox exactly as it was; only load on first open.
+                // The Refresh buttons reload it explicitly.
+                if (!inboxLoadedOnce) loadInboxMessages();
+            } else if (viewId === 'replies') {
+                document.getElementById('viewReplies').classList.add('active');
+                document.getElementById('navItemReplies').classList.add('active');
+                loadReplyQueue();
+            } else if (viewId === 'storage') {
+                document.getElementById('viewStorage').classList.add('active');
+                document.getElementById('navItemStorage').classList.add('active');
+                loadStorageFiles();
             }
 
             // Close mobile drawer if open
@@ -2062,7 +2969,7 @@
         // ──────────────────────────────────────────────
         async function loadQueueData() {
             if (!isUserAuthenticated) {
-                showToast('Sign in with Yahoo to view the queue.', 'warning');
+                showToast('Please sign in to view the queue.', 'warning');
                 return;
             }
             try {
@@ -2463,48 +3370,604 @@
         // ──────────────────────────────────────────────
         // SCREEN 3: CLIENT INQUIRIES & TWO-PANEL WORKSPACE
         // ──────────────────────────────────────────────
+        function mailDomainOf(msg) {
+            const email = String((msg && msg.from_email) || '').trim().toLowerCase();
+            const at = email.lastIndexOf('@');
+            return at > -1 ? email.slice(at + 1) : '';
+        }
+
+        function isInternalMail(msg) {
+            const domain = mailDomainOf(msg);
+            return domain === 'sapcon.in' || domain.endsWith('.sapcon.in')
+                || domain === 'sapconinstruments.com' || domain.endsWith('.sapconinstruments.com');
+        }
+
+        function isCcMail(msg) {
+            return Boolean(msg && msg.cc && String(msg.cc).trim());
+        }
+
+        function mailGroupLabel(value) {
+            const d = new Date(value);
+            if (isNaN(d.getTime())) return 'Older';
+            const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+            const diffDays = Math.floor((startOfDay(new Date()) - startOfDay(d)) / 86400000);
+            if (diffDays <= 0) return 'Today';
+            if (diffDays === 1) return 'Yesterday';
+            if (diffDays <= 6) return d.toLocaleDateString([], { weekday: 'long' });
+            return 'Older';
+        }
+
+        function mailAvatarStyle(msg) {
+            const palettes = [
+                ['#dbeafe', '#1d4ed8'], ['#e0e7ff', '#4338ca'], ['#dcfce7', '#15803d'],
+                ['#fef3c7', '#b45309'], ['#ffe4e6', '#be123c'], ['#e0f2fe', '#0369a1'],
+            ];
+            const key = String((msg && (msg.from_email || msg.from_name || msg.from)) || '?');
+            let hash = 0;
+            for (let i = 0; i < key.length; i += 1) hash += key.charCodeAt(i) * (i + 1);
+            const [bg, fg] = palettes[hash % palettes.length];
+            return `background:${bg};color:${fg};`;
+        }
+
+        function inboxTagsHtml(msg) {
+            const tags = [];
+            if (msg.seen === false) tags.push('<span class="inbox-tag tag-new">New</span>');
+            if (isCcMail(msg)) tags.push('<span class="inbox-tag tag-cc">CC</span>');
+            if (isInternalMail(msg)) tags.push('<span class="inbox-tag tag-internal">Internal</span>');
+            return tags.length ? `<div class="inbox-tags">${tags.join('')}</div>` : '';
+        }
+
+        function inboxVisibleIndexes() {
+            const searchEl = document.getElementById('inboxSearchInput');
+            const q = ((searchEl && searchEl.value) || '').toLowerCase().trim();
+            return inboxCache.map((msg, idx) => ({ msg, idx })).filter(({ msg }) => {
+                if (inboxFilter === 'unread' && msg.seen !== false) return false;
+                if (inboxFilter === 'cc' && !isCcMail(msg)) return false;
+                if (inboxFilter === 'internal' && !isInternalMail(msg)) return false;
+                if (!q) return true;
+                const haystack = `${msg.from || ''} ${msg.from_name || ''} ${msg.from_email || ''} ${msg.to || ''} ${msg.cc || ''} ${msg.subject || ''} ${msg.preview || ''} ${msg.snippet || ''}`.toLowerCase();
+                return haystack.includes(q);
+            }).map((x) => x.idx);
+        }
+
+        function updateInboxCounts() {
+            const total = inboxCache.length;
+            const unread = inboxCache.filter((m) => m.seen === false).length;
+            const countLabel = document.getElementById('inboxCountLabel');
+            if (countLabel) countLabel.textContent = total ? `${total} messages${unread ? ` • ${unread} new` : ''}` : '0 messages';
+            const unreadEl = document.getElementById('inboxUnreadCount');
+            if (unreadEl) unreadEl.textContent = unread ? `(${unread})` : '';
+        }
+
+        function renderInboxList() {
+            const wrap = document.getElementById('inboxMessagesContainer');
+            if (!wrap) return;
+            const indexes = inboxVisibleIndexes();
+            if (!indexes.length) {
+                wrap.innerHTML = inboxCache.length
+                    ? '<div style="padding:28px 18px; text-align:center; color:var(--text-secondary); font-size:12.5px; line-height:1.6;">Is filter/search mein koi mail nahi mila.<br>Doosra filter ya search try karo.</div>'
+                    : '';
+                updateInboxCounts();
+                return;
+            }
+
+            let html = '';
+            let lastGroup = null;
+            for (const idx of indexes) {
+                const msg = inboxCache[idx];
+                const group = mailGroupLabel(msg.date);
+                if (group !== lastGroup) {
+                    html += `<div class="inbox-group-label">${escapeHtml(group)}</div>`;
+                    lastGroup = group;
+                }
+                const previewText = String(msg.preview || msg.snippet || '').trim();
+                const isUnread = msg.seen === false;
+                const senderEmail = msg.from_email || '';
+                html += `
+                    <div class="inbox-message-row ${isUnread ? 'unread' : ''} ${idx === selectedInboxIndex ? 'selected' : ''}" id="inbox_row_${idx}" onclick="selectInboxMessage(${idx})">
+                        <div class="inbox-avatar" style="${mailAvatarStyle(msg)}">${escapeHtml(mailInitials(msg.from_name || msg.from_email || msg.from))}</div>
+                        <div class="inbox-row-main">
+                            <div class="inbox-row-header">
+                                <div class="inbox-sender-name" title="${escapeHtml(msg.from || senderEmail)}">${escapeHtml(mailDisplayName(msg))}</div>
+                                <div class="inbox-date-txt">${escapeHtml(formatMailDate(msg.date))}</div>
+                            </div>
+                            ${senderEmail ? `<div class="inbox-sender-email" title="${escapeHtml(senderEmail)}">${escapeHtml(senderEmail)}</div>` : ''}
+                            <div class="inbox-subject-line">${escapeHtml(msg.subject || '(No Subject)')}</div>
+                            <div class="inbox-preview-snippet${previewText ? '' : ' inbox-preview-empty'}">${previewText ? escapeHtml(previewText) : 'Click to open — full mail preview will load here'}</div>
+                            ${inboxTagsHtml(msg)}
+                        </div>
+                        ${isUnread ? '<div class="inbox-unread-dot" title="Unread"></div>' : ''}
+                    </div>`;
+            }
+            wrap.innerHTML = html;
+            updateInboxCounts();
+        }
+
+        function setInboxFilter(kind) {
+            inboxFilter = kind || 'all';
+            document.querySelectorAll('.inbox-filter-chip').forEach((chip) => {
+                chip.classList.toggle('active', chip.dataset.filter === inboxFilter);
+            });
+            renderInboxList();
+        }
+
+        function formatFullMailDate(value) {
+            if (!value) return '—';
+            const d = new Date(value);
+            if (isNaN(d.getTime())) return String(value);
+            return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+
+        function updateDetailMeta(msg) {
+            const box = document.getElementById('detailMetaBox');
+            if (!box || !msg) return;
+            box.style.display = 'block';
+            const fromText = msg.from_name && msg.from_email
+                ? `${msg.from_name} <${msg.from_email}>`
+                : (msg.from_email || msg.from || '—');
+            document.getElementById('detailMetaFrom').textContent = fromText;
+            const toRow = document.getElementById('detailMetaToRow');
+            const ccRow = document.getElementById('detailMetaCcRow');
+            toRow.style.display = msg.to ? '' : 'none';
+            ccRow.style.display = msg.cc ? '' : 'none';
+            if (msg.to) document.getElementById('detailMetaTo').textContent = msg.to;
+            if (msg.cc) document.getElementById('detailMetaCc').textContent = msg.cc;
+            document.getElementById('detailMetaDate').textContent = formatFullMailDate(msg.date);
+        }
+
         async function loadInboxMessages() {
             const listWrap = document.getElementById('inboxMessagesContainer');
             const emptyState = document.getElementById('inboxEmptyState');
             const countLabel = document.getElementById('inboxCountLabel');
+            const footer = document.getElementById('inboxListFooter');
 
             listWrap.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-secondary); font-size:13px;">Synchronizing inbox…</div>';
+            footer.textContent = 'Syncing…';
 
             try {
                 const res = await fetch('/api/inbox/recent');
                 const data = await res.json();
+                if (data.success) inboxLoadedOnce = true;
 
                 if (data.success && data.emails && data.emails.length > 0) {
                     inboxCache = data.emails;
+                    selectedInboxIndex = -1;
                     emptyState.style.display = 'none';
-                    countLabel.textContent = `${inboxCache.length} messages`;
+                    footer.textContent = `Showing ${inboxCache.length} latest messages • ${data.source === 'gmail' ? 'Gmail' : 'IMAP'}`;
                     document.getElementById('sidebarInboxCount').textContent = inboxCache.length;
                     document.getElementById('sidebarInboxCount').style.display = 'inline-block';
 
-                    listWrap.innerHTML = inboxCache.map((msg, idx) => `
-                        <div class="inbox-message-row" id="inbox_row_${idx}" onclick="selectInboxMessage(${idx})">
-                            <div class="inbox-row-header">
-                                <div class="inbox-sender-name" title="${escapeHtml(msg.from)}">${escapeHtml(msg.from)}</div>
-                                <div class="inbox-date-txt">${escapeHtml(msg.date)}</div>
-                            </div>
-                            <div class="inbox-subject-line">${escapeHtml(msg.subject)}</div>
-                            <div class="inbox-preview-snippet">${escapeHtml(msg.preview)}</div>
-                        </div>
-                    `).join('');
-
-                    // Pre-select first email
-                    selectInboxMessage(0);
+                    const searchEl = document.getElementById('inboxSearchInput');
+                    if (searchEl) searchEl.value = '';
+                    renderInboxList();
+                    // Pre-select first visible email
+                    const firstIndexes = inboxVisibleIndexes();
+                    if (firstIndexes.length) selectInboxMessage(firstIndexes[0]);
                 } else {
                     inboxCache = [];
+                    selectedInboxIndex = -1;
                     listWrap.innerHTML = '';
                     emptyState.style.display = 'block';
-                    countLabel.textContent = '0 messages';
+                    updateInboxCounts();
+                    footer.textContent = 'No messages';
                     document.getElementById('sidebarInboxCount').style.display = 'none';
                     document.getElementById('noEmailSelectedPlaceholder').style.display = 'block';
                     document.getElementById('emailPreviewWorkspace').style.display = 'none';
                 }
             } catch (err) {
                 listWrap.innerHTML = `<div style="padding:20px; text-align:center; color:var(--status-error); font-size:13px;">Failed to fetch inbox: ${escapeHtml(err.message)}</div>`;
+                footer.textContent = 'Fetch failed';
+            }
+        }
+
+        function mailInitials(value) {
+            let str = String(value || '').trim();
+            if (!str) return '?';
+            const emailMatch = str.match(/([^\s<>"@]+)@/);
+            let name = str.split('<')[0].replace(/["']/g, '').trim();
+            if (emailMatch && (!name || name.includes('@'))) name = emailMatch[1];
+            const parts = name.split(/[\s._-]+/).filter(Boolean);
+            if (!parts.length) return '?';
+            const first = parts[0][0] || '';
+            const second = parts.length > 1 ? parts[parts.length - 1][0] : (parts[0][1] || '');
+            return (first + second).toUpperCase();
+        }
+
+        function mailDisplayName(msg) {
+            if (msg.from_name) return msg.from_name;
+            if (msg.from_email) return msg.from_email;
+            return String(msg.from || 'Unknown sender');
+        }
+
+        function formatMailDate(value) {
+            if (!value) return '';
+            const d = new Date(value);
+            if (isNaN(d.getTime())) return String(value);
+            const now = new Date();
+            if (d.toDateString() === now.toDateString()) {
+                return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+            const sameYear = d.getFullYear() === now.getFullYear();
+            return d.toLocaleDateString([], sameYear
+                ? { day: '2-digit', month: 'short' }
+                : { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        function filterInboxMessages() {
+            renderInboxList();
+        }
+
+        // ──────────────────────────────────────────────
+        // INBOX MAIL REPLIES (AI DRAFT QUEUE)
+        // ──────────────────────────────────────────────
+        async function loadReplyQueue() {
+            try {
+                const res = await fetch('/api/replies');
+                if (!res.ok) return;
+                const data = await res.json();
+                currentReplies = data.replies || [];
+                renderRepliesTable(currentReplies);
+
+                const counter = document.getElementById('sidebarReplyCount');
+                if (counter) {
+                    counter.textContent = data.pending || 0;
+                    counter.style.display = data.pending ? 'inline-block' : 'none';
+                }
+                const badge = document.getElementById('replyPendingBadge');
+                if (badge) badge.textContent = `${data.pending || 0} pending`;
+            } catch (err) {
+                console.warn('Reply queue load failed:', err);
+            }
+        }
+
+        function renderRepliesTable(replies) {
+            const tbody = document.getElementById('repliesTableBody');
+            const empty = document.getElementById('repliesEmptyState');
+            if (!tbody) return;
+
+            if (!replies || !replies.length) {
+                tbody.innerHTML = '';
+                empty.style.display = 'block';
+                return;
+            }
+            empty.style.display = 'none';
+
+            tbody.innerHTML = replies.map(r => `
+                <tr>
+                    <td>
+                        <div style="font-weight:600; color:var(--navy-primary);">${escapeHtml(r.from_name || r.from_email)}</div>
+                        <div style="font-size:11px; color:var(--text-muted); font-family:'JetBrains Mono', monospace;">${escapeHtml(r.from_email)}</div>
+                    </td>
+                    <td style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.subject)}">${escapeHtml(r.subject)}</td>
+                    <td style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.reply_subject)}">${escapeHtml(r.reply_subject)}</td>
+                    <td style="color:var(--text-secondary); font-size:12px;">${escapeHtml(r.created_at || '')}</td>
+                    <td><span class="badge ${r.status === 'Sent' ? 'sent' : 'pending'}">${escapeHtml(r.status)}</span></td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button class="btn-action-secondary btn-table-action" onclick="openReplyReview(${r.id})" style="margin-right:6px;">Review &amp; Edit</button>
+                        ${r.status === 'Sent' ? '' : `<button class="btn-action-primary btn-table-action" onclick="approveReply(${r.id})" style="margin-right:6px;">Approve &amp; Send</button>`}
+                        <button class="btn-action-danger btn-table-action" onclick="discardReply(${r.id})">Discard</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function scanInboxNow() {
+            const btn = document.getElementById('btnScanInboxNow');
+            const prev = btn ? btn.innerHTML : null;
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Scanning…';
+            }
+            showToast('Scanning inbox…');
+            try {
+                const res = await fetch('/api/replies/scan', { method: 'POST' });
+                const data = await res.json();
+                showToast(data.message || (data.success ? 'Scan finished.' : 'Scan failed.'));
+                loadReplyQueue();
+            } catch (err) {
+                showToast('Scan failed: ' + err.message);
+            } finally {
+                if (btn && prev !== null) {
+                    btn.disabled = false;
+                    btn.innerHTML = prev;
+                }
+            }
+        }
+
+        function cleanHtmlToPlainText(raw) {
+            const str = String(raw || '');
+            if (!str) return '';
+            if (!/<[a-z/!][^>]*>/i.test(str)) return str.replace(/\r\n/g, '\n').trim();
+            const tmp = document.createElement('div');
+            tmp.innerHTML = str
+                .replace(/\r\n/g, '\n')
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(p|div|h[1-6]|li|tr|blockquote)>/gi, '\n\n');
+            return (tmp.textContent || tmp.innerText || '')
+                .split('\n')
+                .map(l => l.replace(/[ \t]+$/g, ''))
+                .join('\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+        }
+
+        async function setReplyModalMode(mode) {
+            const editBtn = document.getElementById('btnReplyModeEdit');
+            const prevBtn = document.getElementById('btnReplyModePreview');
+            const textarea = document.getElementById('replyModalBodyInput');
+            const frame = document.getElementById('replyModalPreviewFrame');
+
+            if (mode === 'preview') {
+                editBtn.style.background = 'transparent';
+                editBtn.style.color = 'var(--text-secondary)';
+                editBtn.style.boxShadow = 'none';
+                prevBtn.style.background = '#ffffff';
+                prevBtn.style.color = 'var(--navy-primary)';
+                prevBtn.style.boxShadow = '0 1px 2px rgba(0,0,0,0.06)';
+                textarea.style.display = 'none';
+                frame.style.display = 'block';
+                frame.srcdoc = '<div style="padding:24px;font-family:sans-serif;color:#64748b;font-size:13px;">Loading preview…</div>';
+                try {
+                    const res = await fetch('/api/replies/preview', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reply_body: textarea.value })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.html) {
+                        frame.srcdoc = data.html;
+                    } else {
+                        frame.srcdoc = '<div style="padding:24px;font-family:sans-serif;color:#b3261e;font-size:13px;">Could not render preview.</div>';
+                    }
+                } catch (err) {
+                    frame.srcdoc = '<div style="padding:24px;font-family:sans-serif;color:#b3261e;font-size:13px;">Preview failed.</div>';
+                }
+            } else {
+                prevBtn.style.background = 'transparent';
+                prevBtn.style.color = 'var(--text-secondary)';
+                prevBtn.style.boxShadow = 'none';
+                editBtn.style.background = '#ffffff';
+                editBtn.style.color = 'var(--navy-primary)';
+                editBtn.style.boxShadow = '0 1px 2px rgba(0,0,0,0.06)';
+                frame.style.display = 'none';
+                textarea.style.display = 'block';
+            }
+        }
+
+        function openSignatureSettingsFromReply() {
+            closeReplyReviewModal();
+            openSettingsModal();
+            setTimeout(() => {
+                const card = document.getElementById('settingsSignatureCard');
+                if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 150);
+        }
+
+        function openReplyReview(id) {
+            const r = currentReplies.find(x => Number(x.id) === Number(id));
+            if (!r) return;
+            activeReply = r;
+            document.getElementById('replyModalSubject').textContent = r.subject || '(No Subject)';
+            document.getElementById('replyModalFrom').textContent = `${r.from_name || ''} <${r.from_email}>${r.created_at ? ' • ' + r.created_at : ''}`;
+            document.getElementById('replyModalIncoming').textContent = cleanHtmlToPlainText(r.incoming_body || '') || '(no message body)';
+            document.getElementById('replyModalSubjectInput').value = r.reply_subject || '';
+            document.getElementById('replyModalBodyInput').value = cleanHtmlToPlainText(r.reply_body || '');
+            setReplyModalMode('edit');
+            document.getElementById('replyReviewModal').style.display = 'flex';
+        }
+
+        function closeReplyReviewModal() {
+            document.getElementById('replyReviewModal').style.display = 'none';
+            activeReply = null;
+        }
+
+        async function saveReplyEdits() {
+            if (!activeReply) return false;
+            try {
+                const res = await fetch(`/api/replies/${activeReply.id}/update`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        reply_subject: document.getElementById('replyModalSubjectInput').value,
+                        reply_body: document.getElementById('replyModalBodyInput').value
+                    })
+                });
+                const data = await res.json();
+                showToast(res.ok && data.success ? 'Reply draft saved.' : (data.detail || 'Save failed.'));
+                if (res.ok) loadReplyQueue();
+                return res.ok;
+            } catch (err) {
+                showToast('Save failed: ' + err.message);
+                return false;
+            }
+        }
+
+        async function approveReply(id, skipConfirm = false) {
+            if (!skipConfirm && !confirm('Send this reply now?')) return;
+            try {
+                const res = await fetch(`/api/replies/${id}/approve`, { method: 'POST' });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'Reply sent.') : (data.detail || 'Send failed.'));
+                loadReplyQueue();
+            } catch (err) {
+                showToast('Send failed: ' + err.message);
+            }
+        }
+
+        async function approveReplyFromModal() {
+            if (!activeReply) return;
+            const id = activeReply.id;
+            const saved = await saveReplyEdits();
+            if (!saved) return;
+            closeReplyReviewModal();
+            await approveReply(id, true);
+        }
+
+        async function discardReply(id) {
+            if (!confirm('Discard this reply draft?')) return;
+            try {
+                const res = await fetch(`/api/replies/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                showToast(data.message || 'Reply discarded.');
+                loadReplyQueue();
+            } catch (err) {
+                showToast('Discard failed: ' + err.message);
+            }
+        }
+
+        // ──────────────────────────────────────────────
+        // CLOUD STORAGE
+        // ──────────────────────────────────────────────
+        let storageCache = [];
+
+        async function loadStorageFiles() {
+            const tbody = document.getElementById('storageTableBody');
+            const empty = document.getElementById('storageEmptyState');
+            const searchEl = document.getElementById('storageSearchInput');
+            if (!tbody) return;
+            const q = searchEl ? searchEl.value.trim() : '';
+
+            try {
+                const res = await fetch('/api/storage/files?q=' + encodeURIComponent(q));
+                if (!res.ok) {
+                    tbody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+                const data = await res.json();
+                storageCache = data.files || [];
+                const modeLabel = document.getElementById('storageModeLabel');
+                if (modeLabel) {
+                    modeLabel.textContent = data.storage === 'supabase'
+                        ? 'Stored directly in Supabase Storage • PDFs compressed on upload when possible.'
+                        : 'Stored on local disk (Supabase env configured nahi hai).';
+                }
+                const files = storageCache;
+                if (!files.length) {
+                    tbody.innerHTML = '';
+                    empty.style.display = 'block';
+                    return;
+                }
+                empty.style.display = 'none';
+                tbody.innerHTML = files.map(f => {
+                    const saved = Math.max(0, Number(f.original_size || 0) - Number(f.size || 0));
+                    const pct = f.original_size ? Math.round((saved / f.original_size) * 100) : 0;
+                    const tr = f.training || {};
+                    const extLabel = (String(f.original_name || '').split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
+                    const isPdfFile = extLabel === 'PDF';
+                    const storedWhere = String(f.stored_name || '').startsWith('supabase:')
+                        ? '<span style="font-size:10px; font-weight:600; color:var(--text-muted); background:var(--surface-subtle); border:1px solid var(--border-light); border-radius:999px; padding:2px 8px;">Supabase</span>'
+                        : '<span style="font-size:10px; font-weight:600; color:#8a5a00; background:#fff4d6; border:1px solid #f0d48a; border-radius:999px; padding:2px 8px;">Local disk</span>';
+                    const trainingBadge = tr.status === 'not_applicable'
+                        ? ''
+                        : tr.status === 'trained'
+                            ? `<span style="font-size:10px; font-weight:700; color:#14632f; background:#e6f4ea; border:1px solid #bfe3cc; border-radius:999px; padding:2px 8px;">AI Trained • ${Number(tr.chars || 0).toLocaleString('en-IN')} chars</span>`
+                            : tr.status === 'no_text'
+                                ? `<span style="font-size:10px; font-weight:700; color:#8a5a00; background:#fff4d6; border:1px solid #f0d48a; border-radius:999px; padding:2px 8px;">No readable text</span>`
+                                : `<span style="font-size:10px; font-weight:600; color:var(--text-muted); background:var(--surface-subtle); border:1px solid var(--border-light); border-radius:999px; padding:2px 8px;">Not trained yet</span>`;
+                    return `
+                    <tr>
+                        <td>
+                            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                                <span style="font-size:10px; font-weight:800; color:${isPdfFile ? '#b3261e' : 'var(--blue-action)'}; background:${isPdfFile ? '#fdecea' : 'var(--blue-subtle)'}; border:1px solid ${isPdfFile ? '#f5c6c0' : 'var(--blue-border)'}; border-radius:4px; padding:2px 6px; flex-shrink:0;">${escapeHtml(extLabel)}</span>
+                                <a href="javascript:void(0)" onclick="previewStorageFile(${f.id})" style="font-weight:600; color:var(--blue-action); text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px;" title="Open ${escapeHtml(f.original_name)}">${escapeHtml(f.original_name)}</a>
+                            </div>
+                            <div style="margin-top:4px; display:flex; gap:5px; flex-wrap:wrap; align-items:center;">${storedWhere}${trainingBadge}</div>
+                        </td>
+                        <td style="font-size:12px; color:var(--text-secondary);">${formatBytes(f.original_size)}</td>
+                        <td style="font-size:12px;">
+                            ${formatBytes(f.size)}
+                            ${saved > 0 ? `<span style="color:var(--status-success); font-size:11px;">(-${pct}%)</span>` : ''}
+                        </td>
+                        <td style="font-size:12px; color:var(--text-secondary);">${escapeHtml(f.uploaded_by || '')}</td>
+                        <td style="font-size:12px; color:var(--text-secondary);">${escapeHtml(f.created_at || '')}</td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn-action-secondary btn-table-action" onclick="downloadStorageFile(${f.id})" style="margin-right:6px;">Download</button>
+                            <button class="btn-action-danger btn-table-action" onclick="deleteStorageFile(${f.id})">Delete</button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--status-error); font-size:12.5px;">Failed to load files: ${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        function formatBytes(n) {
+            const v = Number(n) || 0;
+            if (v < 1024) return v + ' B';
+            if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+            return (v / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        async function migrateStorageToSupabase() {
+            const btn = document.getElementById('storageMigrateBtn');
+            if (btn) btn.disabled = true;
+            showToast('Purani files Supabase me move ho rahi hain (compressed)…');
+            try {
+                const res = await fetch('/api/storage/migrate-supabase', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                showToast(res.ok && data.success ? (data.message || 'Done.') : (data.detail || 'Move failed.'));
+                loadStorageFiles();
+            } catch (err) {
+                showToast('Move failed: ' + err.message);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function uploadStorageFile(input) {
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            if (file.size > 25 * 1024 * 1024) {
+                showToast('File bahut badi hai — max 25 MB allowed hai.');
+                input.value = '';
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('file', file);
+            showToast('Uploading ' + file.name + ' to Supabase…');
+            try {
+                const res = await fetch('/api/storage/upload', { method: 'POST', body: fd });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'Uploaded.') : (data.detail || 'Upload failed.'));
+                loadStorageFiles();
+            } catch (err) {
+                showToast('Upload failed: ' + err.message);
+            } finally {
+                input.value = '';
+            }
+        }
+
+        function downloadStorageFile(id) {
+            window.location.href = `/api/storage/files/${id}/download`;
+        }
+
+        function previewStorageFile(id) {
+            const f = storageCache.find(x => Number(x.id) === Number(id));
+            if (!f) return;
+            document.getElementById('storagePreviewTitle').textContent = f.original_name;
+            document.getElementById('storagePreviewMeta').textContent =
+                `${formatBytes(f.original_size)} → ${formatBytes(f.size)} stored • ${f.uploaded_by || ''} • ${f.created_at || ''}`;
+            document.getElementById('storagePreviewFrame').src = `/api/storage/files/${f.id}/view`;
+            document.getElementById('storagePreviewDownload').onclick = () => downloadStorageFile(f.id);
+            document.getElementById('storagePreviewModal').style.display = 'flex';
+        }
+
+        function closeStoragePreview() {
+            document.getElementById('storagePreviewModal').style.display = 'none';
+            document.getElementById('storagePreviewFrame').src = 'about:blank';
+        }
+
+        async function deleteStorageFile(id) {
+            if (!confirm('Delete this file permanently?')) return;
+            try {
+                const res = await fetch(`/api/storage/files/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                showToast(data.message || 'File deleted.');
+                loadStorageFiles();
+            } catch (err) {
+                showToast('Delete failed: ' + err.message);
             }
         }
 
@@ -2547,28 +4010,75 @@
             if (!msg) return;
 
             selectedInboxMsg = msg;
+            selectedInboxIndex = idx;
+            const wasUnread = msg.seen === false;
+            msg.seen = true;
 
             document.querySelectorAll('.inbox-message-row').forEach(r => r.classList.remove('selected'));
             const row = document.getElementById(`inbox_row_${idx}`);
-            if (row) row.classList.add('selected');
+            if (row) {
+                row.classList.add('selected');
+                row.classList.remove('unread');
+                const dot = row.querySelector('.inbox-unread-dot');
+                if (dot) dot.remove();
+                const newTag = row.querySelector('.inbox-tag.tag-new');
+                if (newTag) newTag.remove();
+            }
+            if (wasUnread) updateInboxCounts();
 
             document.getElementById('noEmailSelectedPlaceholder').style.display = 'none';
             document.getElementById('emailPreviewWorkspace').style.display = 'block';
 
-            document.getElementById('detailSubject').textContent = msg.subject;
-            document.getElementById('detailDate').textContent = `Received: ${msg.date}`;
-            document.getElementById('detailFrom').textContent = msg.from;
-            document.getElementById('detailFromEmail').textContent = msg.from_email;
+            document.getElementById('detailAvatar').textContent = mailInitials(msg.from_name || msg.from_email || msg.from);
+            document.getElementById('detailAvatar').style.cssText = mailAvatarStyle(msg);
+            document.getElementById('detailSubject').textContent = msg.subject || '(No Subject)';
+            document.getElementById('detailDate').textContent = formatMailDate(msg.date);
+            document.getElementById('detailFrom').textContent = mailDisplayName(msg);
+            const emailChip = document.getElementById('detailFromEmail');
+            emailChip.textContent = msg.from_email || '';
+            emailChip.style.display = msg.from_email ? 'inline-flex' : 'none';
+            updateDetailMeta(msg);
 
-            // Display full text or HTML
-            if (msg.html) {
-                document.getElementById('btnInquiryHtmlView').style.display = 'inline-flex';
-            } else {
+            // IMAP list is metadata-only: load the body on first open.
+            if (!msg.body && !msg.html && !msg._bodyTried) {
+                msg._bodyTried = true;
                 document.getElementById('btnInquiryHtmlView').style.display = 'none';
-            }
+                document.getElementById('detailBody').style.display = 'block';
+                document.getElementById('detailBody').textContent = 'Loading message…';
+                document.getElementById('detailBodyIframe').style.display = 'none';
 
-            // Default to text format
-            toggleInquiryFormat('text');
+                fetch(`/api/inbox/message/${encodeURIComponent(msg.id)}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data && data.success && data.email) {
+                            msg.body = data.email.body || '';
+                            msg.html = data.email.html || '';
+                            msg.preview = data.email.preview || msg.preview;
+                            msg.to = data.email.to || msg.to;
+                            msg.cc = data.email.cc || msg.cc;
+                            msg.message_id = data.email.message_id || msg.message_id;
+                            msg.in_reply_to = data.email.in_reply_to || msg.in_reply_to;
+                            msg.references = data.email.references || msg.references;
+                            updateDetailMeta(msg);
+                            const msgRow = document.getElementById(`inbox_row_${idx}`);
+                            const previewEl = msgRow && msgRow.querySelector('.inbox-preview-snippet');
+                            if (previewEl && msg.preview) {
+                                previewEl.textContent = msg.preview;
+                                previewEl.classList.remove('inbox-preview-empty');
+                            }
+                        }
+                    })
+                    .catch(err => console.warn('Message body load failed:', err))
+                    .finally(() => {
+                        if (selectedInboxMsg !== msg) return;
+                        document.getElementById('btnInquiryHtmlView').style.display = msg.html ? 'inline-flex' : 'none';
+                        toggleInquiryFormat('text');
+                    });
+            } else {
+                document.getElementById('btnInquiryHtmlView').style.display = msg.html ? 'inline-flex' : 'none';
+                // Default to text format
+                toggleInquiryFormat('text');
+            }
 
             // Reset Composer
             closeReplyComposer();
@@ -2576,6 +4086,10 @@
 
         async function requestAIReplyDraft() {
             if (!selectedInboxMsg) return;
+            if (!selectedInboxMsg.body && !selectedInboxMsg.html) {
+                showToast('Message is still loading - try again in a moment.', 'warning');
+                return;
+            }
 
             const loader = document.getElementById('inboxDetailLoader');
             loader.style.display = 'flex';
@@ -2693,11 +4207,786 @@
             }
         }
 
+        const CATALOG_BRIEF_PRESETS = {
+            simple: 'Write very simple mails in easy English. 4-5 short lines only. First mention the customer problem, then suggest one suitable SAPCON product with one practical benefit, and end with one clear question. Avoid heavy technical words and long paragraphs.',
+            technical: 'Write detailed technical mails for plant engineers. Mention the right SAPCON model, its working principle, and why it suits the exact process conditions (medium, temperature, pressure, dust/buildup). Keep sentences clear and give a clear next step for datasheet or sizing discussion.',
+            followup: 'Write polite follow-up style mails. Briefly remind about the earlier discussion, add one new useful point about the product or application, and ask for the pending requirement details (medium, temperature, pressure, dimensions). Keep it short and friendly.',
+        };
+
+        function setCatalogBriefPreset(kind) {
+            const input = document.getElementById('catalogBriefInput');
+            if (input && CATALOG_BRIEF_PRESETS[kind]) {
+                input.value = CATALOG_BRIEF_PRESETS[kind];
+                input.focus();
+            }
+        }
+
+        function renderCatalogTrainingStatus(training) {
+            const statusEl = document.getElementById('catalogTrainingStatus');
+            const listEl = document.getElementById('catalogPdfTrainingList');
+            if (!statusEl || !listEl || !training) return;
+
+            const briefWhen = training.briefUpdatedAt
+                ? new Date(training.briefUpdatedAt).toLocaleString('en-IN')
+                : 'not saved yet';
+            statusEl.textContent = `Brief: ${briefWhen} • PDFs trained: ${training.trainedCount}/${training.pdfCount} (${Number(training.totalChars || 0).toLocaleString('en-IN')} characters)`;
+
+            if (!training.files || !training.files.length) {
+                listEl.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">Abhi koi PDF train nahi hai. Cloud Storage se PDF upload karo — wo automatic train ho jayega.</span>';
+                return;
+            }
+            listEl.innerHTML = training.files.map(f => {
+                const badge = f.status === 'trained'
+                    ? `<span style="font-size:10.5px; font-weight:700; color:#14632f; background:#e6f4ea; border:1px solid #bfe3cc; border-radius:999px; padding:2px 8px; white-space:nowrap;">Trained • ${Number(f.chars || 0).toLocaleString('en-IN')} chars</span>`
+                    : `<span style="font-size:10.5px; font-weight:700; color:#8a5a00; background:#fff4d6; border:1px solid #f0d48a; border-radius:999px; padding:2px 8px; white-space:nowrap;">No readable text (scanned PDF?)</span>`;
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--surface-subtle); border:1px solid var(--border-light); border-radius:var(--radius-sm); padding:8px 10px;">
+                        <span style="font-size:12px; font-weight:600; color:var(--text-dark); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(f.name || '')}">${escapeHtml(f.name || 'Document')}</span>
+                        ${badge}
+                    </div>`;
+            }).join('');
+        }
+
+        async function loadCatalogTraining() {
+            const statusEl = document.getElementById('catalogTrainingStatus');
+            try {
+                const res = await fetch('/api/catalog/training');
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.training) {
+                    if (statusEl) statusEl.textContent = 'Sign in karke brief save karo aur PDFs train karo.';
+                    return;
+                }
+                const input = document.getElementById('catalogBriefInput');
+                if (input && document.activeElement !== input) {
+                    input.value = data.training.brief || '';
+                }
+                renderCatalogTrainingStatus(data.training);
+            } catch (err) {
+                if (statusEl) statusEl.textContent = 'Could not load training status: ' + err.message;
+            }
+        }
+
+        async function saveCatalogBrief() {
+            const input = document.getElementById('catalogBriefInput');
+            const btn = document.getElementById('catalogBriefSaveBtn');
+            const brief = input ? input.value.trim() : '';
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch('/api/catalog/brief', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ brief }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) throw new Error(data.detail || 'Brief save failed.');
+                showToast(data.message || 'Brief saved.');
+                if (data.status) renderCatalogTrainingStatus(data.status);
+            } catch (err) {
+                showToast('Brief save failed: ' + err.message);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function trainCatalogPdfs() {
+            const btn = document.getElementById('catalogTrainPdfsBtn');
+            const statusEl = document.getElementById('catalogTrainingStatus');
+            if (btn) btn.disabled = true;
+            if (statusEl) statusEl.textContent = 'Training all PDFs… bade PDFs par kuch time lag sakta hai.';
+            try {
+                const res = await fetch('/api/catalog/train-pdfs', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) throw new Error(data.detail || 'PDF training failed.');
+                showToast(data.message || 'PDFs trained.');
+                if (data.training) renderCatalogTrainingStatus(data.training);
+                loadStorageFiles();
+            } catch (err) {
+                showToast('PDF training failed: ' + err.message);
+                loadCatalogTraining();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
         function openProductCatalogModal() {
             document.getElementById('productCatalogModal').style.display = 'flex';
+            loadProfileReference();
+            loadCatalogTraining();
         }
         function closeProductCatalogModal() {
             document.getElementById('productCatalogModal').style.display = 'none';
+        }
+
+        // ──────────────────────────────────────────────
+        // SETTINGS: SENDER PROFILE & SMTP APP PASSWORD
+        // ──────────────────────────────────────────────
+        function openSettingsModal() {
+            if (!hasActiveSession) {
+                pendingSettingsOpen = true;
+                showToast('Please sign in first to open Settings.');
+                openAuthModal('login');
+                return;
+            }
+            document.getElementById('settingsModal').style.display = 'flex';
+            loadSettingsData();
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').style.display = 'none';
+        }
+
+        // ──────────────────────────────────────────────
+        // USER PROFILE POPUP
+        // ──────────────────────────────────────────────
+        function handleProfileClick() {
+            if (isUserAuthenticated) openProfileModal();
+            else openAuthModal('login');
+        }
+
+        async function openProfileModal() {
+            document.getElementById('profileModal').style.display = 'flex';
+
+            const storedUser = localStorage.getItem('sapcon_user') ? JSON.parse(localStorage.getItem('sapcon_user')) : null;
+            const initialName = (storedUser && storedUser.name) || (userEmailAddress || '').split('@')[0] || 'User';
+            const initialEmail = (storedUser && storedUser.email) || userEmailAddress || '';
+            document.getElementById('profileModalName').textContent = initialName;
+            document.getElementById('profileModalEmail').textContent = initialEmail;
+            document.getElementById('profileModalAvatar').textContent = mailInitials(initialName || initialEmail);
+
+            try {
+                const [statusRes, profileRes, smtpRes, imapRes] = await Promise.all([
+                    fetch('/auth/status'),
+                    fetch('/api/profile'),
+                    fetch('/api/settings/smtp'),
+                    fetch('/api/settings/imap'),
+                ]);
+                const status = await statusRes.json();
+                const displayUser = status.session || status.user || null;
+                if (displayUser) {
+                    document.getElementById('profileModalName').textContent = displayUser.name || initialName;
+                    document.getElementById('profileModalEmail').textContent = displayUser.email || initialEmail;
+                    document.getElementById('profileModalAvatar').textContent = mailInitials(displayUser.name || displayUser.email || initialEmail);
+                }
+
+                if (profileRes.ok) {
+                    const p = await profileRes.json();
+                    document.getElementById('profileModalDesignation').textContent = p.sender_designation || '-';
+                    document.getElementById('profileModalPhone').textContent = p.sender_phone || '-';
+                }
+
+                // Each user has their own mail account: never show the shared one as theirs.
+                let smtpOwn = false;
+                if (smtpRes.ok) {
+                    const s = (await smtpRes.json()).smtp || {};
+                    smtpOwn = Boolean(s.configured && !s.inherited);
+                    document.getElementById('profileModalSmtp').textContent = smtpOwn ? s.user : 'Not configured';
+                }
+                if (imapRes.ok) {
+                    const i = (await imapRes.json()).imap || {};
+                    const imapOwn = i.configured && (i.source === 'settings' || (i.source === 'smtp' && smtpOwn));
+                    document.getElementById('profileModalImap').textContent = imapOwn
+                        ? i.user + (i.source === 'smtp' ? ' (via SMTP)' : '')
+                        : 'Not configured';
+                }
+            } catch (err) {
+                console.warn('Profile modal load failed:', err);
+            }
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profileModal').style.display = 'none';
+        }
+
+        function openSettingsFromProfile() {
+            closeProfileModal();
+            openSettingsModal();
+        }
+
+        function signOutFromProfile() {
+            closeProfileModal();
+            handleAppLogout();
+        }
+
+        async function loadSettingsData() {
+            try {
+                const res = await fetch('/api/profile');
+                const p = await res.json();
+                const storedUser = localStorage.getItem('sapcon_user') ? JSON.parse(localStorage.getItem('sapcon_user')) : null;
+                // Auto-fill from the signed-in account when the profile is still empty.
+                document.getElementById('setSenderName').value = p.sender_name || (storedUser && storedUser.name) || '';
+                document.getElementById('setSenderDesignation').value = p.sender_designation || '';
+                document.getElementById('setSenderEmail').value = p.sender_email || (storedUser && storedUser.email) || '';
+                document.getElementById('setSenderPhone').value = p.sender_phone || '';
+                document.getElementById('setContactEmail').value = p.contact_email || '';
+                document.getElementById('setCallToAction').value = p.call_to_action || '';
+            } catch (err) {
+                console.warn('Profile load failed:', err);
+            }
+            await loadSignatureSettings();
+            await loadSmtpSettings();
+            await loadImapSettings();
+            await loadAiSettings();
+            await loadAutomationSettings();
+            await loadKnowledgeSettings();
+        }
+
+        let _defaultSignatureText = '';
+
+        async function loadSignatureSettings() {
+            const badge = document.getElementById('signatureStatusBadge');
+            try {
+                const res = await fetch('/api/settings/signature');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    return;
+                }
+                const data = await res.json();
+                const s = data.signature || {};
+                _defaultSignatureText = s.defaultText || '';
+                document.getElementById('sigEnabledToggle').checked = s.enabled !== false;
+                document.getElementById('sigTextInput').value = s.text || _defaultSignatureText;
+                updateSignatureLivePreview();
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        function updateSignatureLivePreview() {
+            const enabled = document.getElementById('sigEnabledToggle').checked;
+            const text = document.getElementById('sigTextInput').value || '';
+            const badge = document.getElementById('signatureStatusBadge');
+            const preview = document.getElementById('sigLivePreview');
+
+            if (enabled) {
+                badge.textContent = 'Enabled';
+                badge.style.background = '#e6f4ea';
+                badge.style.color = '#1e7b34';
+            } else {
+                badge.textContent = 'Disabled';
+                badge.style.background = 'var(--surface-subtle)';
+                badge.style.color = 'var(--text-secondary)';
+            }
+
+            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+            if (!enabled) {
+                preview.innerHTML = '<span style="font-size:12px; color:#94a3b8; font-style:italic;">Signature is currently disabled for outgoing replies.</span>';
+                return;
+            }
+            if (!lines.length) {
+                preview.innerHTML = '<span style="font-size:12px; color:#94a3b8; font-style:italic;">Enter signature text above to see a preview.</span>';
+                return;
+            }
+            const htmlLines = lines.map((line, idx) => {
+                const safe = escapeHtml(line);
+                if (idx === 0 && /^(best|warm|kind|thanks|regards|sincerely)/i.test(line)) {
+                    return `<div style="color:#334155; font-size:13px; margin-bottom:6px;">${safe}</div>`;
+                }
+                if (idx === 1 || (idx === 0 && !/^(best|warm|kind|thanks|regards|sincerely)/i.test(line))) {
+                    return `<div style="color:#0f2c59; font-size:14px; font-weight:700; line-height:1.35;">${safe}</div>`;
+                }
+                if (/sapcon|pvt\.?\s*ltd|instruments/i.test(line)) {
+                    return `<div style="color:#1e293b; font-size:12.5px; font-weight:600; margin-top:2px;">${safe}</div>`;
+                }
+                return `<div style="color:#475569; font-size:12px; line-height:1.45;">${safe}</div>`;
+            }).join('');
+            preview.innerHTML = `<div style="border-left:3px solid #0f2c59; padding-left:12px;">${htmlLines}</div>`;
+        }
+
+        function resetSignatureToDefault() {
+            const name = document.getElementById('setSenderName').value.trim();
+            const desig = document.getElementById('setSenderDesignation').value.trim();
+            const phone = document.getElementById('setSenderPhone').value.trim();
+            const email = document.getElementById('setSenderEmail').value.trim();
+            const lines = ['Best Regards,'];
+            if (name) lines.push(name);
+            if (desig) lines.push(desig);
+            lines.push('SAPCON Instruments Pvt. Ltd.');
+            if (phone) lines.push('P: ' + phone);
+            lines.push('W: sapconinstruments.com');
+            if (email) lines.push('E: ' + email);
+            document.getElementById('sigTextInput').value = lines.join('\n');
+            document.getElementById('sigEnabledToggle').checked = true;
+            updateSignatureLivePreview();
+        }
+
+        async function saveSignatureFromUI() {
+            const payload = {
+                enabled: document.getElementById('sigEnabledToggle').checked,
+                text: document.getElementById('sigTextInput').value,
+            };
+            try {
+                const res = await fetch('/api/settings/signature', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                showToast(res.ok && data.success ? 'Email signature saved.' : (data.detail || 'Could not save signature.'));
+                if (res.ok) await loadSignatureSettings();
+            } catch (err) {
+                showToast('Signature save failed: ' + err.message);
+            }
+        }
+
+        let lastSmtpSettings = null;
+        let lastImapSettings = null;
+
+        async function loadSmtpSettings() {
+            const badge = document.getElementById('smtpStatusBadge');
+            try {
+                const res = await fetch('/api/settings/smtp');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    badge.style.background = '#fdecea';
+                    badge.style.color = '#b3261e';
+                    return;
+                }
+                const data = await res.json();
+                lastSmtpSettings = data.smtp || {};
+                renderSmtpSettings(lastSmtpSettings);
+                renderMailAccount();
+                updateProfileCardVisibility();
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        // New users first set up their own mail account - hide the profile
+        // editor until they have their own SMTP saved.
+        function updateProfileCardVisibility() {
+            const smtpState = lastSmtpSettings || {};
+            const hasOwnMail = Boolean(smtpState.configured && !smtpState.inherited);
+            const profileCard = document.getElementById('settingsProfileCard');
+            if (profileCard) profileCard.style.display = hasOwnMail ? 'block' : 'none';
+        }
+
+        function renderMailAccount() {
+            const smtp = lastSmtpSettings || {};
+            const imap = lastImapSettings || {};
+            const userEl = document.getElementById('mailAccountUser');
+            if (!userEl) return;
+            userEl.value = smtp.user || imap.user || '';
+            const passEl = document.getElementById('mailAccountPass');
+            passEl.value = '';
+            passEl.placeholder = smtp.hasPassword || imap.hasPassword
+                ? 'Saved • leave blank to keep'
+                : 'App password';
+            syncProviderDropdown();
+        }
+
+        const MAIL_PROVIDERS = {
+            yahoo: { smtp: ['smtp.mail.yahoo.com', '465', 'true'], imap: ['imap.mail.yahoo.com', '993', 'true'] },
+            gmail: { smtp: ['smtp.gmail.com', '465', 'true'], imap: ['imap.gmail.com', '993', 'true'] },
+            outlook: { smtp: ['smtp.office365.com', '587', 'false'], imap: ['outlook.office365.com', '993', 'true'] },
+            zoho: { smtp: ['smtp.zoho.in', '465', 'true'], imap: ['imap.zoho.in', '993', 'true'] },
+        };
+
+        function applyMailProvider() {
+            const provider = document.getElementById('mailProviderSelect').value;
+            const preset = MAIL_PROVIDERS[provider];
+            if (!preset) return; // custom - fields khud bharo
+            document.getElementById('smtpHost').value = preset.smtp[0];
+            document.getElementById('smtpPort').value = preset.smtp[1];
+            document.getElementById('smtpSecure').value = preset.smtp[2];
+            document.getElementById('imapHost').value = preset.imap[0];
+            document.getElementById('imapPort').value = preset.imap[1];
+            document.getElementById('imapSecure').value = preset.imap[2];
+        }
+
+        function syncProviderDropdown() {
+            const sel = document.getElementById('mailProviderSelect');
+            if (!sel) return;
+            const smtpHost = (document.getElementById('smtpHost').value || '').trim().toLowerCase();
+            const imapHost = (document.getElementById('imapHost').value || '').trim().toLowerCase();
+            let found = 'custom';
+            for (const [key, preset] of Object.entries(MAIL_PROVIDERS)) {
+                if (smtpHost === preset.smtp[0] && imapHost === preset.imap[0]) {
+                    found = key;
+                    break;
+                }
+            }
+            sel.value = found;
+        }
+
+        function renderSmtpSettings(smtp) {
+            document.getElementById('smtpHost').value = smtp.host || 'smtp.mail.yahoo.com';
+            document.getElementById('smtpPort').value = smtp.port || 465;
+            document.getElementById('smtpSecure').value = smtp.secure ? 'true' : 'false';
+            document.getElementById('smtpFromEmail').value = smtp.fromEmail || '';
+            document.getElementById('smtpFromName').value = smtp.fromName || '';
+
+            const badge = document.getElementById('smtpStatusBadge');
+            if (smtp.configured) {
+                badge.textContent = smtp.source === 'env' ? 'SMTP (.env)' : 'SMTP Connected';
+                badge.style.background = '#e6f4ea';
+                badge.style.color = '#1e7b34';
+            } else {
+                badge.textContent = 'Not Configured';
+                badge.style.background = '#fdecea';
+                badge.style.color = '#b3261e';
+            }
+        }
+
+        async function saveProfileFromUI() {
+            const payload = {
+                sender_name: document.getElementById('setSenderName').value,
+                sender_designation: document.getElementById('setSenderDesignation').value,
+                sender_email: document.getElementById('setSenderEmail').value,
+                sender_phone: document.getElementById('setSenderPhone').value,
+                contact_email: document.getElementById('setContactEmail').value,
+                call_to_action: document.getElementById('setCallToAction').value,
+            };
+            try {
+                const res = await fetch('/api/profile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success) showToast('Sender profile saved.');
+                else showToast(data.detail || 'Could not save profile.');
+            } catch (err) {
+                showToast('Profile save failed: ' + err.message);
+            }
+        }
+
+        async function saveMailSettingsFromUI() {
+            const user = document.getElementById('mailAccountUser').value.trim();
+            const pass = document.getElementById('mailAccountPass').value.trim();
+            if (!user) {
+                showToast('Email / username is required.');
+                return;
+            }
+            const payload = {
+                user,
+                pass,
+                smtp: {
+                    host: document.getElementById('smtpHost').value.trim(),
+                    port: document.getElementById('smtpPort').value,
+                    secure: document.getElementById('smtpSecure').value === 'true',
+                    fromEmail: document.getElementById('smtpFromEmail').value.trim(),
+                    fromName: document.getElementById('smtpFromName').value.trim(),
+                },
+                imap: {
+                    host: document.getElementById('imapHost').value.trim(),
+                    port: document.getElementById('imapPort').value,
+                    secure: document.getElementById('imapSecure').value === 'true',
+                },
+            };
+            if (!payload.smtp.host && !payload.imap.host) {
+                showToast('Enter an SMTP or IMAP host.');
+                return;
+            }
+            try {
+                const res = await fetch('/api/settings/mail', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast(data.message || 'Mail settings saved.');
+                    await loadSmtpSettings();
+                    await loadImapSettings();
+                    checkAuthentication();
+                } else {
+                    showToast(data.detail || 'Could not save mail settings.');
+                }
+            } catch (err) {
+                showToast('Save failed: ' + err.message);
+            }
+        }
+
+        async function testSmtpFromUI() {
+            const to = prompt('Send a test email to:', document.getElementById('mailAccountUser').value || '');
+            if (!to) return;
+            try {
+                const res = await fetch('/api/settings/smtp/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ to })
+                });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'Test email sent.') : (data.detail || 'Test failed.'));
+            } catch (err) {
+                showToast('Test failed: ' + err.message);
+            }
+        }
+
+        async function clearSmtpFromUI() {
+            if (!confirm('Remove the saved SMTP settings? Sending will stop until you configure it again.')) return;
+            try {
+                const res = await fetch('/api/settings/smtp', { method: 'DELETE' });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast('SMTP settings removed.');
+                    renderSmtpSettings(data.smtp || {});
+                    checkAuthentication();
+                } else {
+                    showToast(data.detail || 'Could not remove SMTP settings.');
+                }
+            } catch (err) {
+                showToast('Remove failed: ' + err.message);
+            }
+        }
+
+        async function loadImapSettings() {
+            const badge = document.getElementById('imapStatusBadge');
+            try {
+                const res = await fetch('/api/settings/imap');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    badge.style.background = '#fdecea';
+                    badge.style.color = '#b3261e';
+                    return;
+                }
+                const data = await res.json();
+                lastImapSettings = data.imap || {};
+                renderImapSettings(lastImapSettings);
+                renderMailAccount();
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        function renderImapSettings(imap) {
+            document.getElementById('imapHost').value = imap.host || 'imap.mail.yahoo.com';
+            document.getElementById('imapPort').value = imap.port || 993;
+            document.getElementById('imapSecure').value = imap.secure ? 'true' : 'false';
+
+            const badge = document.getElementById('imapStatusBadge');
+            if (imap.configured) {
+                badge.textContent = imap.source === 'smtp'
+                    ? 'Using SMTP Account'
+                    : imap.source === 'env' ? 'IMAP (.env)' : 'IMAP Connected';
+                badge.style.background = '#e6f4ea';
+                badge.style.color = '#1e7b34';
+            } else {
+                badge.textContent = 'Not Configured';
+                badge.style.background = '#fdecea';
+                badge.style.color = '#b3261e';
+            }
+            return imap;
+        }
+
+        async function testImapFromUI() {
+            try {
+                const res = await fetch('/api/settings/imap/test', { method: 'POST' });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'IMAP connection OK.') : (data.detail || 'IMAP test failed.'));
+            } catch (err) {
+                showToast('IMAP test failed: ' + err.message);
+            }
+        }
+
+        async function clearImapFromUI() {
+            if (!confirm('Remove the saved IMAP settings?')) return;
+            try {
+                const res = await fetch('/api/settings/imap', { method: 'DELETE' });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast('IMAP settings removed.');
+                    renderImapSettings(data.imap || {});
+                } else {
+                    showToast(data.detail || 'Could not remove IMAP settings.');
+                }
+            } catch (err) {
+                showToast('Remove failed: ' + err.message);
+            }
+        }
+
+        async function loadAiSettings() {
+            const badge = document.getElementById('aiStatusBadge');
+            try {
+                const res = await fetch('/api/settings/ai');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    badge.style.background = '#fdecea';
+                    badge.style.color = '#b3261e';
+                    return;
+                }
+                const data = await res.json();
+                renderAiSettings(data.ai || {});
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        function renderAiSettings(ai) {
+            document.getElementById('aiBaseUrl').value = ai.baseUrl || '';
+            document.getElementById('aiModel').value = ai.model || '';
+            const keyEl = document.getElementById('aiApiKey');
+            keyEl.value = '';
+            keyEl.placeholder = ai.hasApiKey ? 'Saved • leave blank to keep' : 'sk-... (optional for local servers)';
+
+            const badge = document.getElementById('aiStatusBadge');
+            if (ai.configured) {
+                badge.textContent = ai.source === 'env' ? 'AI (.env)' : 'AI Connected';
+                badge.style.background = '#e6f4ea';
+                badge.style.color = '#1e7b34';
+            } else {
+                badge.textContent = 'Not Configured';
+                badge.style.background = '#fdecea';
+                badge.style.color = '#b3261e';
+            }
+        }
+
+        async function saveAiFromUI() {
+            const payload = {
+                baseUrl: document.getElementById('aiBaseUrl').value.trim(),
+                apiKey: document.getElementById('aiApiKey').value.trim(),
+                model: document.getElementById('aiModel').value.trim(),
+            };
+            if (!payload.baseUrl || !payload.model) {
+                showToast('Base URL and model are required.');
+                return;
+            }
+            try {
+                const res = await fetch('/api/settings/ai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast('AI provider settings saved.');
+                    renderAiSettings(data.ai || {});
+                } else {
+                    showToast(data.detail || 'Could not save AI settings.');
+                }
+            } catch (err) {
+                showToast('AI save failed: ' + err.message);
+            }
+        }
+
+        async function testAiFromUI() {
+            try {
+                const res = await fetch('/api/settings/ai/test', { method: 'POST' });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'AI provider OK.') : (data.detail || 'AI test failed.'));
+            } catch (err) {
+                showToast('AI test failed: ' + err.message);
+            }
+        }
+
+        async function loadAutomationSettings() {
+            const badge = document.getElementById('automationStatusBadge');
+            try {
+                const res = await fetch('/api/settings/automation');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    return;
+                }
+                const data = await res.json();
+                const c = data.config || {};
+                document.getElementById('autoScanToggle').checked = !!c.enabled;
+                document.getElementById('autoDraftToggle').checked = !!c.autoDraft;
+                document.getElementById('autoSendToggle').checked = !!c.autoSend;
+                badge.textContent = c.enabled ? `Auto-scan ON (${data.intervalSeconds || 10}s)` : 'Auto-scan OFF';
+                badge.style.background = c.enabled ? '#e6f4ea' : 'var(--surface-subtle)';
+                badge.style.color = c.enabled ? '#1e7b34' : 'var(--text-secondary)';
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        async function saveAutomationFromUI() {
+            const payload = {
+                enabled: document.getElementById('autoScanToggle').checked,
+                autoDraft: document.getElementById('autoDraftToggle').checked,
+                autoSend: document.getElementById('autoSendToggle').checked,
+            };
+            try {
+                const res = await fetch('/api/settings/automation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                showToast(res.ok && data.success ? 'Automation settings saved.' : (data.detail || 'Save failed.'));
+                if (res.ok) loadAutomationSettings();
+            } catch (err) {
+                showToast('Save failed: ' + err.message);
+            }
+        }
+
+        async function resetScanBaselineFromUI() {
+            if (!confirm('Reset the scan baseline? The next scan will only process mail arriving after it.')) return;
+            try {
+                const res = await fetch('/api/settings/automation/reset-baseline', { method: 'POST' });
+                const data = await res.json();
+                showToast(data.message || 'Baseline reset.');
+            } catch (err) {
+                showToast('Reset failed: ' + err.message);
+            }
+        }
+
+        async function loadKnowledgeSettings() {
+            const badge = document.getElementById('knowledgeStatusBadge');
+            const meta = document.getElementById('knowledgeMeta');
+            try {
+                const res = await fetch('/api/settings/knowledge');
+                if (!res.ok) {
+                    badge.textContent = 'Sign in to manage';
+                    return;
+                }
+                const data = await res.json();
+                const k = data.knowledge || {};
+                document.getElementById('knowledgeUrls').value = (k.urls || []).join('\n');
+                if (k.configured) {
+                    badge.textContent = 'Trained';
+                    badge.style.background = '#e6f4ea';
+                    badge.style.color = '#1e7b34';
+                    meta.textContent = `${k.pageCount} pages • ${k.charCount} chars • updated ${k.updatedAt ? new Date(k.updatedAt).toLocaleString() : 'unknown'}`;
+                } else {
+                    badge.textContent = 'Not scraped';
+                    badge.style.background = 'var(--surface-subtle)';
+                    badge.style.color = 'var(--text-secondary)';
+                    meta.textContent = 'Knowledge base is empty - scrape the websites to ground AI mail.';
+                }
+            } catch (err) {
+                badge.textContent = 'Unavailable';
+            }
+        }
+
+        async function refreshKnowledgeFromUI() {
+            const urls = document.getElementById('knowledgeUrls').value
+                .split(/\n+/)
+                .map(u => u.trim())
+                .filter(Boolean);
+            if (!urls.length) {
+                showToast('Enter at least one website URL.');
+                return;
+            }
+            showToast('Scraping websites… this can take a minute.');
+            try {
+                const res = await fetch('/api/settings/knowledge/refresh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ urls })
+                });
+                const data = await res.json();
+                showToast(res.ok && data.success ? (data.message || 'Knowledge updated.') : (data.detail || 'Scrape failed.'));
+                if (res.ok) loadKnowledgeSettings();
+            } catch (err) {
+                showToast('Scrape failed: ' + err.message);
+            }
+        }
+
+        async function clearAiFromUI() {
+            if (!confirm('Remove the saved AI provider settings?')) return;
+            try {
+                const res = await fetch('/api/settings/ai', { method: 'DELETE' });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast('AI provider settings removed.');
+                    renderAiSettings(data.ai || {});
+                } else {
+                    showToast(data.detail || 'Could not remove AI settings.');
+                }
+            } catch (err) {
+                showToast('Remove failed: ' + err.message);
+            }
         }
 
         // ──────────────────────────────────────────────

@@ -97,9 +97,9 @@ def render_sapcon_email(
     - Uses official SAPCON product URLs for recommendation.
     """
     sender = sender_info or {}
-    s_name = sender.get("sender_name", "Elvis Joseph")
-    s_desig = sender.get("sender_designation", "Regional Manager – South India Sales")
-    s_phone = sender.get("sender_phone", "8871428228 / 0731-4757576, 75")
+    s_name = sender.get("sender_name", "")
+    s_desig = sender.get("sender_designation", "")
+    s_phone = sender.get("sender_phone", "")
     s_web = sender.get("sender_website", "sapconinstruments.com")
     s_web_url = "https://www.sapconinstruments.com"
 
@@ -318,9 +318,9 @@ def extract_plain_text(
 ) -> str:
     """Generate clean plain text fallback for email clients that do not render HTML."""
     sender = sender_info or {}
-    s_name = sender.get("sender_name", "Elvis Joseph")
-    s_desig = sender.get("sender_designation", "Regional Manager – South India Sales")
-    s_phone = sender.get("sender_phone", "8871428228 / 0731-4757576, 75")
+    s_name = sender.get("sender_name", "")
+    s_desig = sender.get("sender_designation", "")
+    s_phone = sender.get("sender_phone", "")
     s_web = sender.get("sender_website", "sapconinstruments.com")
 
     if not product_url:

@@ -39,6 +39,9 @@ drafts/
 *.tmp
 *.log
 
+# Uploaded cloud storage files
+storage/
+
 # Flutter & Mobile build artifacts
 **/build/
 **/.dart_tool/

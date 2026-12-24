@@ -45,7 +45,7 @@ const {
   ensureWorkflowColumns,
 } = require('./sheet_manager');
 
-const { GeminiAgent } = require('./agent_engine');
+const { MailAgent } = require('./agent_engine');
 
 const {
   isAuthenticated,
@@ -61,6 +61,69 @@ const {
   logoutYahoo,
   sendEmailYahoo,
 } = require('./oauth_handler');
+
+const {
+  loadSmtpSettings,
+  isSmtpConfigured,
+  getSmtpSenderEmail,
+  getPublicSmtpSettings,
+  saveSmtpSettings,
+  clearSmtpSettings,
+  sendEmailSmtp,
+} = require('./smtp_sender');
+
+const {
+  loadImapSettings,
+  isImapConfigured,
+  getPublicImapSettings,
+  saveImapSettings,
+  clearImapSettings,
+  testImapConnection,
+  fetchRecentImapEmails,
+  fetchImapMetadata,
+  fetchImapEmailByUid,
+  closeImapConnection,
+} = require('./imap_reader');
+
+const {
+  loadAiSettings,
+  getPublicAiSettings,
+  saveAiSettings,
+  clearAiSettings,
+  testAiConnection,
+} = require('./ai_provider');
+
+const { isSupabaseConfigured, supabaseSignUp, supabaseSignIn } = require('./supabase_auth');
+
+const {
+  getAutomationConfig,
+  saveAutomationConfig,
+  resetScanBaseline,
+  scanInboxForReplies,
+  startReplyAutomation,
+  pauseForLogout,
+  resumeAfterLogin,
+} = require('./reply_automation');
+
+const {
+  htmlToEditableText,
+  getSignatureSettings,
+  saveSignatureSettings,
+  formatReplyEmailHtml,
+} = require('./reply_formatter');
+
+const { loadKnowledge, getKnowledgeStatus, refreshKnowledge } = require('./web_knowledge');
+
+const {
+  loadTraining,
+  ensureTrainingLoaded,
+  getTrainingStatus,
+  saveBrief,
+  trainPdf,
+  removePdfTraining,
+} = require('./training_knowledge');
+
+const { compressPdf } = require('./pdf_compress');
 
 const { fetchRecentInboxEmails } = require('./email_reader');
 
@@ -82,11 +145,22 @@ const {
   updateLeadStatus,
   updateLeadContent,
   deleteLead,
+  getReplyQueue,
+  getReplyById,
+  updateReplyDraft,
+  setReplyStatus,
+  deleteReply,
+  insertCloudFile,
+  getCloudFiles,
+  getCloudFileById,
+  deleteCloudFile,
+  updateCloudFileStorage,
 } = require('./db_auth');
 
 const ROOT = __dirname;
 const isServerlessEnv = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const PROFILE_PATH = path.join(ROOT, 'company_profile.json');
+const STORAGE_DIR = isServerlessEnv ? path.join('/tmp', 'storage') : path.join(ROOT, 'storage');
 const DEFAULT_EXCEL = isServerlessEnv ? path.join('/tmp', 'leads.xlsx') : path.join(ROOT, 'leads.xlsx');
 const PORT = process.env.PORT || 8000;
 
@@ -155,6 +229,20 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
 });
+
+// Cloud Storage upload (any file type, 25 MB limit; PDFs are compressed
+// and also used for AI training, other files are stored as-is).
+const pdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+});
+
+function pdfUploadMiddleware(req, res, next) {
+  pdfUpload.single('file')(req, res, (err) => {
+    if (err) return res.status(400).json({ success: false, detail: err.message });
+    return next();
+  });
+}
 
 // ──────────────────────────────────────────────
 // Helpers
@@ -260,20 +348,27 @@ function rejectOAuthState(res) {
   );
 }
 
+const _primedMailUsers = new Set();
+
+/** Load a user's saved mail settings once per process (global fallback stays). */
+async function ensureUserMailLoaded(userId) {
+  if (!userId || _primedMailUsers.has(Number(userId))) return;
+  _primedMailUsers.add(Number(userId));
+  await loadSmtpSettings(userId);
+  await loadImapSettings(userId);
+}
+
 async function requireAuth(req, res, next) {
   try {
     const token = getSessionToken(req);
     const user = token ? await getSessionUser(token) : null;
     if (user) {
       req.user = user;
-      return next();
-    }
-    // Single-user mode: a connected mail account acts as the owner identity.
-    if ((await isAuthenticated()) || (await isYahooAuthenticated())) {
+      await ensureUserMailLoaded(user.id);
       return next();
     }
     return res.status(401).json({
-      detail: 'AUTH_REQUIRED: Please sign in with your workbench account or connect Yahoo/Google.',
+      detail: 'AUTH_REQUIRED: Please sign in to continue.',
     });
   } catch (err) {
     return res.status(401).json({ detail: 'AUTH_REQUIRED: ' + err.message });
@@ -335,17 +430,17 @@ function getCompanyProfile() {
   }
   return {
     company_name: 'SAPCON Instruments Pvt. Ltd.',
-    sender_name: 'Elvis Joseph',
-    sender_designation: 'Regional Manager – South India Sales',
+    sender_name: '',
+    sender_designation: '',
     sender_email: process.env.SENDER_EMAIL || '',
     company_website: 'https://www.sapconinstruments.com',
-    sender_phone: '8871428228 / 0731-4757576, 75',
-    call_to_action: 'Are you open for a quick 10-minute call this week to explore this?',
+    sender_phone: '',
+    call_to_action: '',
   };
 }
 
 function getAgent() {
-  return new GeminiAgent(process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL || undefined);
+  return new MailAgent();
 }
 
 /**
@@ -405,6 +500,22 @@ async function dispatchEmail(toEmail, subject, body, opts = {}) {
   const senderName = profile.sender_name || 'SAPCON Instruments';
   const profileSender = profile.sender_email || process.env.SENDER_EMAIL || null;
 
+  // SMTP app-password sending takes priority when configured.
+  if (isSmtpConfigured(opts.userId || null)) {
+    const res = await sendEmailSmtp({
+      toEmail,
+      subject,
+      body,
+      fromName: senderName,
+      inReplyTo: opts.inReplyTo || null,
+      references: opts.references || null,
+      userId: opts.userId || null,
+    });
+    return res.success
+      ? { ok: true, message: res.message, messageId: res.messageId || null }
+      : { ok: false, message: res.message || 'SMTP dispatch failed.' };
+  }
+
   const googleConnected = await isAuthenticated();
   const yahooConnected = await isYahooAuthenticated();
   const preferYahoo = String(process.env.MAIL_PROVIDER || '').toLowerCase() === 'yahoo';
@@ -449,7 +560,7 @@ async function dispatchEmail(toEmail, subject, body, opts = {}) {
   return {
     ok: false,
     message:
-      'AUTH_REQUIRED: Please connect your Yahoo or Google account (Sign In -> Continue with Yahoo or Google) to dispatch emails directly.',
+      'AUTH_REQUIRED: Configure SMTP in .env (SMTP_HOST, SMTP_USER, SMTP_PASS) or connect your Yahoo/Google account (Sign In -> Continue with Yahoo or Google) to dispatch emails directly.',
   };
 }
 
@@ -495,23 +606,50 @@ app.post('/auth/register', async (req, res) => {
     return res.status(400).json({ detail: 'Password must be at least 6 characters.' });
   }
 
+  // Supabase owns the account when it is configured.
+  if (isSupabaseConfigured()) {
+    const sb = await supabaseSignUp(email, password, name);
+    if (!sb.success) return res.status(400).json({ detail: sb.message });
+    if (!sb.accessToken) {
+      return res.json({ success: true, message: sb.message, user: sb.user, token: null, provider: 'supabase' });
+    }
+    const user = await upsertGoogleUser(sb.user.email, sb.user.name || name);
+    const token = await createSession(user.id);
+    if (token) setSessionCookie(res, token);
+    await resumeAfterLogin();
+    return res.json({ success: true, message: 'Account created via Supabase.', user, token, provider: 'supabase' });
+  }
+
   const result = await registerUser(name, email, password);
   if (!result.success) {
     return res.status(400).json({ detail: result.message });
   }
   const token = await createSession(result.user.id);
   if (token) setSessionCookie(res, token);
+  await resumeAfterLogin();
   return res.json({ success: true, message: result.message, user: result.user, token });
 });
 
 app.post('/auth/login', async (req, res) => {
   const { email = '', password = '' } = req.body || {};
+
+  if (isSupabaseConfigured()) {
+    const sb = await supabaseSignIn(email, password);
+    if (!sb.success) return res.status(401).json({ detail: sb.message });
+    const user = await upsertGoogleUser(sb.user.email, sb.user.name || null);
+    const token = await createSession(user.id);
+    if (token) setSessionCookie(res, token);
+    await resumeAfterLogin();
+    return res.json({ success: true, message: 'Login successful!', user, token, provider: 'supabase' });
+  }
+
   const result = await authenticateUser(email, password);
   if (!result.success) {
     return res.status(401).json({ detail: result.message });
   }
   const token = await createSession(result.user.id);
   if (token) setSessionCookie(res, token);
+  await resumeAfterLogin();
   return res.json({ success: true, message: result.message, user: result.user, token });
 });
 
@@ -519,11 +657,14 @@ app.get('/auth/status', async (req, res) => {
   try {
     const token = getSessionToken(req);
     const sessionUser = token ? await getSessionUser(token) : null;
+    if (sessionUser) await ensureUserMailLoaded(sessionUser.id);
 
     const googleAuthenticated = await isAuthenticated();
     const googleEmail = googleAuthenticated ? await getLoggedInEmail() : null;
     const yahooAuthenticated = await isYahooAuthenticated();
     const yahooEmail = yahooAuthenticated ? await getYahooLoggedInEmail() : null;
+    const smtpConfigured = isSmtpConfigured(sessionUser ? sessionUser.id : null);
+    const smtpEmail = smtpConfigured ? getSmtpSenderEmail(sessionUser ? sessionUser.id : null) : null;
 
     let user = sessionUser;
     const primaryEmail = googleEmail || yahooEmail || (sessionUser && sessionUser.email) || null;
@@ -532,12 +673,14 @@ app.get('/auth/status', async (req, res) => {
     }
 
     return res.json({
-      authenticated: Boolean(sessionUser || googleAuthenticated || yahooAuthenticated),
-      email: primaryEmail,
+      authenticated: Boolean(sessionUser),
+      email: primaryEmail || smtpEmail,
       user: user || null,
       session: sessionUser || null,
+      auth_provider: isSupabaseConfigured() ? 'supabase' : 'local',
       google: { authenticated: googleAuthenticated, email: googleEmail },
       yahoo: { authenticated: yahooAuthenticated, email: yahooEmail },
+      smtp: { configured: smtpConfigured, email: smtpEmail },
     });
   } catch (err) {
     return res.json({
@@ -547,6 +690,7 @@ app.get('/auth/status', async (req, res) => {
       session: null,
       google: { authenticated: false, email: null },
       yahoo: { authenticated: false, email: null },
+      smtp: { configured: false, email: null },
     });
   }
 });
@@ -812,10 +956,13 @@ app.get('/auth/callback', async (req, res) => {
 
 const handleLogout = async (req, res) => {
   const token = getSessionToken(req);
+  const sessionUser = token ? await getSessionUser(token) : null;
   if (token) await destroySession(token);
   clearSessionCookie(res);
   await logout();
   await logoutYahoo();
+  await pauseForLogout();
+  await closeImapConnection(sessionUser ? sessionUser.id : null);
   return res.json({ success: true, message: 'Logged out successfully' });
 };
 app.get('/auth/logout', handleLogout);
@@ -901,7 +1048,7 @@ app.get('/api/queue', requireAuth, async (req, res) => {
   });
 });
 
-async function runBatchDraftingTask(records, autoSend = false) {
+async function runBatchDraftingTask(records, autoSend = false, userId = null) {
   const agent = getAgent();
   const profile = getCompanyProfile();
 
@@ -940,7 +1087,7 @@ async function runBatchDraftingTask(records, autoSend = false) {
       const body = aiOut.body || '';
 
       if (autoSend) {
-        const { ok, message } = await dispatchEmail(eMail, subj, body);
+        const { ok, message } = await dispatchEmail(eMail, subj, body, { userId });
         const finalStatus = ok ? 'Sent' : `Send Failed: ${message}`;
         await updateLeadContent(leadId, subj, body, finalStatus);
         if (ok) await updateLeadStatus(leadId, finalStatus, nowString());
@@ -965,14 +1112,14 @@ async function runBatchDraftingTask(records, autoSend = false) {
   await persistBatchStatus();
 }
 
-async function kickOffBatch(records, autoSend) {
+async function kickOffBatch(records, autoSend, userId = null) {
   if (isServerlessEnv) {
     // Serverless freezes the process after the response, so complete the work
     // before returning. Each lead is persisted as it finishes.
-    await runBatchDraftingTask(records, autoSend);
+    await runBatchDraftingTask(records, autoSend, userId);
   } else {
     setImmediate(() => {
-      runBatchDraftingTask(records, autoSend).catch(console.error);
+      runBatchDraftingTask(records, autoSend, userId).catch(console.error);
     });
   }
 }
@@ -1031,7 +1178,7 @@ app.post('/api/upload_file', requireAuth, upload.single('file'), async (req, res
     });
   }
 
-  await kickOffBatch(itemsToProcess, autoSend);
+  await kickOffBatch(itemsToProcess, autoSend, req.user && req.user.id);
 
   const totalDetected = rawRows.length;
   const validCount = itemsToProcess.length;
@@ -1089,7 +1236,8 @@ app.post('/api/submit_manual', requireAuth, upload.none(), async (req, res) => {
         demand,
       },
     ],
-    autoSend
+    autoSend,
+    req.user && req.user.id
   );
 
   const modeMsg = autoSend
@@ -1129,7 +1277,7 @@ app.post('/api/queue/approve_all', requireAuth, async (req, res) => {
       continue;
     }
 
-    const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body);
+    const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body, { userId: req.user && req.user.id });
     if (ok) {
       sentCount++;
       await updateLeadStatus(lead.id, 'Sent', nowString());
@@ -1184,7 +1332,7 @@ app.post('/api/approve_send', requireAuth, upload.none(), async (req, res) => {
   const finalSubject = String(subject || lead.subject || '');
   const finalBody = String(body || lead.body || '');
 
-  const { ok, message } = await dispatchEmail(targetEmail, finalSubject, finalBody);
+  const { ok, message } = await dispatchEmail(targetEmail, finalSubject, finalBody, { userId: req.user && req.user.id });
   if (!ok) {
     const status = /AUTH_REQUIRED|AUTH_REQUIRED/i.test(message) ? 401 : 500;
     return res.status(status).json({ detail: message });
@@ -1239,7 +1387,7 @@ app.post('/api/approve/:queue_id', requireAuth, async (req, res) => {
     return res.status(400).json({ detail: 'Invalid recipient email address for this lead' });
   }
 
-  const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body);
+  const { ok, message } = await dispatchEmail(toEmail, lead.subject, lead.body, { userId: req.user && req.user.id });
   if (!ok) {
     const status = /AUTH_REQUIRED/i.test(message) ? 401 : 500;
     return res.status(status).json({ detail: message });
@@ -1279,10 +1427,47 @@ app.delete('/api/leads/:id', requireAuth, async (req, res) => {
 
 app.get('/api/inbox/recent', requireAuth, async (req, res) => {
   try {
-    const emails = await fetchRecentInboxEmails(10);
-    return res.json({ success: true, emails, count: emails.length });
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '25', 10) || 25, 1), 50);
+    if (isImapConfigured(req.user.id)) {
+      // Fast path: metadata only (bodies are fetched when a message is opened).
+      const metas = await fetchImapMetadata(limit, req.user.id);
+      const emails = metas.map((m) => ({
+        id: m.id,
+        message_id: m.message_id,
+        from: m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email,
+        from_name: m.from_name,
+        from_email: m.from_email,
+        to: m.to || '',
+        cc: m.cc || '',
+        subject: m.subject,
+        date: m.date,
+        seen: m.seen,
+        size: m.size || 0,
+        snippet: '',
+        preview: '',
+        body: '',
+        html: '',
+        bodyLoaded: false,
+      }));
+      return res.json({ success: true, emails, count: emails.length, source: 'imap' });
+    }
+    const emails = await fetchRecentInboxEmails(limit);
+    return res.json({ success: true, emails, count: emails.length, source: 'gmail' });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message, emails: [] });
+  }
+});
+
+app.get('/api/inbox/message/:uid', requireAuth, async (req, res) => {
+  try {
+    if (!isImapConfigured(req.user.id)) {
+      return res.status(400).json({ success: false, detail: 'Message bodies are included in the Gmail inbox list.' });
+    }
+    const mail = await fetchImapEmailByUid(req.params.uid, req.user.id);
+    if (!mail) return res.status(404).json({ success: false, detail: 'Message not found.' });
+    return res.json({ success: true, email: mail });
+  } catch (err) {
+    return res.status(500).json({ success: false, detail: err.message });
   }
 });
 
@@ -1319,6 +1504,7 @@ app.post('/api/inbox/send_reply', requireAuth, upload.none(), async (req, res) =
     inReplyTo: in_reply_to || null,
     threadId: thread_id || null,
     references: references || null,
+    userId: req.user && req.user.id,
   });
   if (sendRes.ok) {
     return res.json({ success: true, message: sendRes.message });
@@ -1331,10 +1517,699 @@ app.get('/api/profile', (req, res) => {
   return res.json(getCompanyProfile());
 });
 
+const PROFILE_EDITABLE_FIELDS = [
+  'sender_name',
+  'sender_designation',
+  'sender_email',
+  'sender_phone',
+  'contact_email',
+  'call_to_action',
+];
+
+app.post('/api/profile', requireAuth, (req, res) => {
+  try {
+    const profile = getCompanyProfile();
+    for (const field of PROFILE_EDITABLE_FIELDS) {
+      if (req.body && req.body[field] !== undefined) {
+        profile[field] = String(req.body[field]).trim();
+      }
+    }
+    fs.writeFileSync(PROFILE_PATH, JSON.stringify(profile, null, 2), 'utf-8');
+    return res.json({ success: true, message: 'Profile saved.', profile });
+  } catch (err) {
+    return res.status(500).json({ success: false, detail: 'Could not save profile: ' + err.message });
+  }
+});
+
+// ──────────────────────────────────────────────
+// SMTP settings (app password) from the Settings UI
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/smtp', requireAuth, (req, res) => {
+  return res.json({ success: true, smtp: getPublicSmtpSettings(req.user.id) });
+});
+
+app.post('/api/settings/smtp', requireAuth, async (req, res) => {
+  const result = await saveSmtpSettings(req.body || {}, req.user.id);
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/settings/smtp', requireAuth, async (req, res) => {
+  const result = await clearSmtpSettings(req.user.id);
+  return res.json(result);
+});
+
+app.post('/api/settings/smtp/test', requireAuth, async (req, res) => {
+  const cfg = getPublicSmtpSettings(req.user.id);
+  const to = String((req.body && req.body.to) || cfg.fromEmail || cfg.user || '').trim();
+  if (!isValidEmail(to)) {
+    return res.status(400).json({ success: false, detail: 'Enter a valid recipient email for the test.' });
+  }
+  const result = await sendEmailSmtp({
+    toEmail: to,
+    subject: 'SMTP test from SAPCON Workbench',
+    body: 'This is a test email confirming that your SMTP app-password configuration works.',
+    userId: req.user.id,
+  });
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json({ success: true, message: result.message });
+});
+
+// ──────────────────────────────────────────────
+// IMAP settings (inbox reading with an app password)
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/imap', requireAuth, (req, res) => {
+  return res.json({ success: true, imap: getPublicImapSettings(req.user.id) });
+});
+
+app.post('/api/settings/imap', requireAuth, async (req, res) => {
+  const result = await saveImapSettings(req.body || {}, req.user.id);
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/settings/imap', requireAuth, async (req, res) => {
+  const result = await clearImapSettings(req.user.id);
+  return res.json(result);
+});
+
+app.post('/api/settings/imap/test', requireAuth, async (req, res) => {
+  const result = await testImapConnection(req.user.id);
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json({ success: true, message: result.message, count: result.count });
+});
+
+// Combined save for the shared mail account (email + app password used by SMTP and IMAP)
+app.post('/api/settings/mail', requireAuth, async (req, res) => {
+  const { user = '', pass = '', smtp = {}, imap = {} } = req.body || {};
+  const errors = [];
+  const result = { success: true };
+
+  if (smtp.host) {
+    const r = await saveSmtpSettings({ ...smtp, user: user || smtp.user || '', pass }, req.user.id);
+    if (r.success) result.smtp = r.smtp;
+    else errors.push('SMTP: ' + r.message);
+  }
+  if (imap.host) {
+    const r = await saveImapSettings({ ...imap, user: user || imap.user || '', pass }, req.user.id);
+    if (r.success) result.imap = r.imap;
+    else errors.push('IMAP: ' + r.message);
+  }
+  if (!smtp.host && !imap.host) errors.push('Enter an SMTP or IMAP host.');
+
+  if (errors.length) {
+    return res.status(400).json({ success: false, detail: errors.join(' | '), ...result });
+  }
+  result.message = 'Mail settings saved.';
+  return res.json(result);
+});
+
+// ──────────────────────────────────────────────
+// AI provider settings (any OpenAI-compatible API)
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/ai', requireAuth, (req, res) => {
+  return res.json({ success: true, ai: getPublicAiSettings() });
+});
+
+app.post('/api/settings/ai', requireAuth, async (req, res) => {
+  const result = await saveAiSettings(req.body || {});
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json(result);
+});
+
+app.delete('/api/settings/ai', requireAuth, async (req, res) => {
+  const result = await clearAiSettings();
+  return res.json(result);
+});
+
+app.post('/api/settings/ai/test', requireAuth, async (req, res) => {
+  const result = await testAiConnection();
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json({ success: true, message: result.message });
+});
+
+// ──────────────────────────────────────────────
+// Universal AI Mail API: read / understand / write / reply
+// ──────────────────────────────────────────────
+
+app.post('/api/ai/mail', requireAuth, async (req, res) => {
+  const payload = req.body || {};
+  const action = String(payload.action || 'understand').toLowerCase();
+  const mail = payload.mail && typeof payload.mail === 'object' ? payload.mail : {};
+  const profile = getCompanyProfile();
+
+  try {
+    if (action === 'read') {
+      const limit = Number.parseInt(payload.limit || '10', 10) || 10;
+      const emails = isImapConfigured(req.user.id)
+        ? await fetchRecentImapEmails(limit, req.user.id)
+        : await fetchRecentInboxEmails(limit);
+      return res.json({ success: true, action, source: isImapConfigured(req.user.id) ? 'imap' : 'gmail', result: emails });
+    }
+
+    const agent = getAgent();
+
+    if (action === 'understand') {
+      if (!mail.body && !mail.subject) {
+        return res.status(400).json({ success: false, detail: 'Provide mail.from, mail.subject and/or mail.body.' });
+      }
+      const result = await agent.understandEmail(mail, profile);
+      return res.json({ success: true, action, result });
+    }
+
+    if (action === 'write') {
+      const result = await agent.composeEmail({
+        instructions: payload.instructions || '',
+        recipientName: payload.recipient || mail.to || '',
+        tone: payload.tone || 'professional',
+        senderProfile: profile,
+      });
+      return res.json({ success: true, action, result });
+    }
+
+    if (action === 'reply') {
+      if (!mail.body && !mail.subject) {
+        return res.status(400).json({ success: false, detail: 'Provide mail.from, mail.subject and/or mail.body.' });
+      }
+      const result = await agent.generateReplyEmail(mail, profile);
+      return res.json({ success: true, action, result });
+    }
+
+    return res.status(400).json({
+      success: false,
+      detail: `Unknown action "${action}". Use one of: read, understand, write, reply.`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, detail: err.message });
+  }
+});
+
+// ──────────────────────────────────────────────
+// Inbox reply queue (AI drafts awaiting approval)
+// ──────────────────────────────────────────────
+
+app.get('/api/replies', requireAuth, async (req, res) => {
+  const replies = (await getReplyQueue()).map((r) => ({
+    ...r,
+    reply_body: htmlToEditableText(r.reply_body || ''),
+  }));
+  const pending = replies.filter((r) => r.status === 'Pending Approval').length;
+  return res.json({ success: true, replies, pending });
+});
+
+app.post('/api/replies/scan', requireAuth, async (req, res) => {
+  const result = await scanInboxForReplies({ force: true, userId: req.user.id });
+  return res.json(result);
+});
+
+app.post('/api/replies/preview', requireAuth, async (req, res) => {
+  const { reply_body = '' } = req.body || {};
+  const sigSettings = await getSignatureSettings(getCompanyProfile());
+  const html = formatReplyEmailHtml(reply_body, sigSettings);
+  return res.json({ success: true, html });
+});
+
+app.post('/api/replies/:id/approve', requireAuth, async (req, res) => {
+  const row = await getReplyById(req.params.id);
+  if (!row) return res.status(404).json({ success: false, detail: 'Reply not found.' });
+  if (row.status === 'Sent') {
+    return res.status(400).json({ success: false, detail: 'This reply was already sent.' });
+  }
+
+  const sigSettings = await getSignatureSettings(getCompanyProfile());
+  const formattedBody = formatReplyEmailHtml(row.reply_body, sigSettings);
+
+  const send = await dispatchEmail(row.from_email, row.reply_subject, formattedBody, {
+    inReplyTo: row.message_id || null,
+    userId: req.user && req.user.id,
+  });
+  if (!send.ok) return res.status(500).json({ success: false, detail: send.message });
+
+  await setReplyStatus(row.id, 'Sent');
+  return res.json({ success: true, message: `Reply sent to ${row.from_email}.`, detail: send.message });
+});
+
+app.post('/api/replies/:id/update', requireAuth, async (req, res) => {
+  const { reply_subject = '', reply_body = '' } = req.body || {};
+  const cleanBody = htmlToEditableText(reply_body);
+  const ok = await updateReplyDraft(req.params.id, { reply_subject, reply_body: cleanBody });
+  if (!ok) return res.status(404).json({ success: false, detail: 'Reply not found.' });
+  return res.json({ success: true, message: 'Reply draft updated.' });
+});
+
+app.delete('/api/replies/:id', requireAuth, async (req, res) => {
+  await deleteReply(req.params.id);
+  return res.json({ success: true, message: 'Reply discarded.' });
+});
+
+// ──────────────────────────────────────────────
+// Email Signature settings
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/signature', requireAuth, async (req, res) => {
+  const signature = await getSignatureSettings(getCompanyProfile());
+  return res.json({ success: true, signature });
+});
+
+app.post('/api/settings/signature', requireAuth, async (req, res) => {
+  const result = await saveSignatureSettings(req.body || {});
+  if (!result.success) return res.status(400).json({ success: false, detail: result.message });
+  const signature = await getSignatureSettings(getCompanyProfile());
+  return res.json({ success: true, signature, message: result.message });
+});
+
+// ──────────────────────────────────────────────
+// Inbox automation settings
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/automation', requireAuth, async (req, res) => {
+  const config = await getAutomationConfig();
+  return res.json({ success: true, config, intervalSeconds: 10 });
+});
+
+app.post('/api/settings/automation', requireAuth, async (req, res) => {
+  const result = await saveAutomationConfig(req.body || {}, req.user.id);
+  if (!result.success) return res.status(400).json({ success: false, detail: result.message });
+  return res.json({ success: true, config: result.config, message: 'Automation settings saved.' });
+});
+
+app.post('/api/settings/automation/reset-baseline', requireAuth, async (req, res) => {
+  return res.json(await resetScanBaseline());
+});
+
+// ──────────────────────────────────────────────
+// Website knowledge (grounds AI-written mail)
+// ──────────────────────────────────────────────
+
+app.get('/api/settings/knowledge', requireAuth, (req, res) => {
+  return res.json({ success: true, knowledge: getKnowledgeStatus() });
+});
+
+app.post('/api/settings/knowledge/refresh', requireAuth, async (req, res) => {
+  const urls = Array.isArray(req.body && req.body.urls) ? req.body.urls : null;
+  const result = await refreshKnowledge(urls);
+  if (!result.success) {
+    return res.status(400).json({ success: false, detail: result.message });
+  }
+  return res.json(result);
+});
+
+// ──────────────────────────────────────────────
+// Mail training (Product Solutions Catalog brief + Cloud Storage PDFs)
+// ──────────────────────────────────────────────
+
+app.get('/api/catalog/training', requireAuth, async (req, res) => {
+  await ensureTrainingLoaded();
+  return res.json({ success: true, training: getTrainingStatus() });
+});
+
+app.post('/api/catalog/brief', requireAuth, async (req, res) => {
+  if (!req.body || typeof req.body.brief !== 'string') {
+    return res.status(400).json({ success: false, detail: 'Brief text is required.' });
+  }
+  const result = await saveBrief(req.body.brief, req.user ? req.user.email : '');
+  if (!result.success) {
+    return res.status(500).json({ success: false, detail: result.message });
+  }
+  return res.json(result);
+});
+
+app.post('/api/catalog/train-pdfs', requireAuth, async (req, res) => {
+  const files = await getCloudFiles('');
+  const results = [];
+  for (const file of files) {
+    if (file.mime_type !== 'application/pdf' && !/\.pdf$/i.test(file.original_name || '')) {
+      results.push({ fileId: file.id, name: file.original_name, status: 'skipped', chars: 0 });
+      continue;
+    }
+    const buffer = await readStoredFile(file.stored_name);
+    if (!buffer) {
+      results.push({ fileId: file.id, name: file.original_name, status: 'missing', chars: 0 });
+      continue;
+    }
+    results.push(await trainPdf(file.id, file.original_name, buffer));
+  }
+  const status = getTrainingStatus();
+  return res.json({
+    success: true,
+    message: `Trained ${status.trainedCount} of ${status.pdfCount} PDF(s). ${status.noTextCount ? `${status.noTextCount} PDF(s) had no readable text (scanned/image PDFs).` : ''}`.trim(),
+    training: status,
+    results,
+  });
+});
+
+// ──────────────────────────────────────────────
+// Cloud Storage (PDF files, compressed on upload)
+// Files go to Supabase Storage when configured, otherwise to local disk.
+// ──────────────────────────────────────────────
+
+const SUPABASE_STORAGE_BUCKET = (process.env.SUPABASE_STORAGE_BUCKET || 'workbench-files').trim();
+const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const SUPABASE_STORAGE_PREFIX = 'supabase:';
+
+function supabaseStorageUrl() {
+  return (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+}
+
+function supabaseStorageKey() {
+  return (
+    SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    ''
+  );
+}
+
+function isSupabaseStorageConfigured() {
+  return Boolean(supabaseStorageUrl() && supabaseStorageKey());
+}
+
+function supabaseObjectUrl(objectName) {
+  return `${supabaseStorageUrl()}/storage/v1/object/${SUPABASE_STORAGE_BUCKET}/${encodeURIComponent(objectName)}`;
+}
+
+let _supabaseBucketReady = false;
+let _supabaseBucketPromise = null;
+
+/**
+ * Make sure the storage bucket exists (created with the service key when
+ * missing). Returns true when confirmed. When the current key cannot see or
+ * create buckets (e.g. anon key with RLS), returns false instead of throwing
+ * — the caller still tries the upload, which succeeds when the bucket
+ * already exists with suitable policies.
+ */
+async function ensureSupabaseBucket() {
+  if (_supabaseBucketReady) return true;
+  if (_supabaseBucketPromise) return _supabaseBucketPromise;
+  _supabaseBucketPromise = (async () => {
+    const key = supabaseStorageKey();
+    const base = `${supabaseStorageUrl()}/storage/v1/bucket`;
+    const headers = { apikey: key, Authorization: `Bearer ${key}` };
+    try {
+      const check = await fetch(`${base}/${encodeURIComponent(SUPABASE_STORAGE_BUCKET)}`, { headers });
+      if (check.ok) {
+        _supabaseBucketReady = true;
+        return true;
+      }
+    } catch (err) {
+      console.warn('Supabase bucket check failed:', err.message);
+    }
+    try {
+      const res = await fetch(base, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: SUPABASE_STORAGE_BUCKET, public: false }),
+      });
+      if (res.ok || res.status === 409) {
+        _supabaseBucketReady = true;
+        return true;
+      }
+      const detail = await res.text().catch(() => '');
+      console.warn(`Supabase bucket create not confirmed (HTTP ${res.status}): ${detail.slice(0, 160)} — upload directly try karenge.`);
+    } catch (err) {
+      console.warn('Supabase bucket create failed:', err.message);
+    }
+    return false;
+  })();
+  try {
+    const ready = await _supabaseBucketPromise;
+    if (!ready) _supabaseBucketPromise = null;
+    return ready;
+  } catch (err) {
+    _supabaseBucketPromise = null;
+    return false;
+  }
+}
+
+/** Upload one buffer directly to Supabase Storage. Throws on failure. */
+async function uploadBufferToSupabase(objectName, buffer, contentType = 'application/pdf') {
+  if (!isSupabaseStorageConfigured()) {
+    throw new Error('Supabase Storage configured nahi hai (SUPABASE_URL / key missing).');
+  }
+  await ensureSupabaseBucket();
+  const key = supabaseStorageKey();
+  const res = await fetch(supabaseObjectUrl(objectName), {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': contentType || 'application/octet-stream',
+      'x-upsert': 'true',
+    },
+    body: buffer,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Supabase upload fail (HTTP ${res.status}): ${detail.slice(0, 200)}`);
+  }
+  return SUPABASE_STORAGE_PREFIX + objectName;
+}
+
+/**
+ * Save a file buffer and return the storage reference kept in the database.
+ * Supabase configured hai to file seedha Supabase me hi jati hai (fail ho to
+ * error — chupke se local fallback nahi hota); warna local disk use hota hai.
+ */
+async function storeFileBuffer(storedName, buffer, contentType = 'application/pdf') {
+  if (isSupabaseStorageConfigured()) {
+    return uploadBufferToSupabase(storedName, buffer, contentType);
+  }
+  if (!fs.existsSync(STORAGE_DIR)) fs.mkdirSync(STORAGE_DIR, { recursive: true });
+  fs.writeFileSync(path.join(STORAGE_DIR, storedName), buffer);
+  return storedName;
+}
+
+async function readStoredFile(storedName) {
+  const ref = String(storedName || '');
+  if (ref.startsWith(SUPABASE_STORAGE_PREFIX)) {
+    const objectName = ref.slice(SUPABASE_STORAGE_PREFIX.length);
+    const key = supabaseStorageKey();
+    const res = await fetch(supabaseObjectUrl(objectName), {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    });
+    if (!res.ok) return null;
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const filePath = path.join(STORAGE_DIR, ref);
+  if (!fs.existsSync(filePath)) return null;
+  return fs.readFileSync(filePath);
+}
+
+async function removeStoredFile(storedName) {
+  const ref = String(storedName || '');
+  if (ref.startsWith(SUPABASE_STORAGE_PREFIX)) {
+    const objectName = ref.slice(SUPABASE_STORAGE_PREFIX.length);
+    const key = supabaseStorageKey();
+    try {
+      await fetch(supabaseObjectUrl(objectName), {
+        method: 'DELETE',
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+      });
+    } catch (_) {}
+    return;
+  }
+  try {
+    fs.unlinkSync(path.join(STORAGE_DIR, ref));
+  } catch (_) {}
+}
+
+app.post('/api/storage/upload', requireAuth, pdfUploadMiddleware, async (req, res) => {
+  let storedRef = null;
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, detail: 'No file uploaded.' });
+    }
+    const isPdf = req.file.buffer.slice(0, 5).toString('latin1') === '%PDF-'
+      || req.file.mimetype === 'application/pdf'
+      || /\.pdf$/i.test(req.file.originalname || '');
+
+    // PDFs are compressed before storage; other files are stored as-is.
+    const compressed = isPdf
+      ? await compressPdf(req.file.buffer)
+      : { buffer: req.file.buffer, originalSize: req.file.buffer.length, size: req.file.buffer.length, compressed: false };
+    const mimeType = isPdf ? 'application/pdf' : (req.file.mimetype || 'application/octet-stream');
+
+    const originalName = String(req.file.originalname || 'document.pdf');
+    const safeBase = path
+      .basename(originalName)
+      .replace(/[^a-z0-9._-]+/gi, '_')
+      .slice(-80) || 'document.pdf';
+    const storedName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeBase}`;
+
+    storedRef = await storeFileBuffer(storedName, compressed.buffer, mimeType);
+    const inSupabase = storedRef.startsWith(SUPABASE_STORAGE_PREFIX);
+
+    const id = await insertCloudFile({
+      original_name: originalName,
+      stored_name: storedRef,
+      mime_type: mimeType,
+      original_size: compressed.originalSize,
+      size: compressed.size,
+      uploaded_by: req.user ? req.user.email : '',
+    });
+    if (!id) {
+      await removeStoredFile(storedRef);
+      return res.status(500).json({ success: false, detail: 'Could not save the file record.' });
+    }
+
+    // Train AI mail drafting on this PDF (original buffer, before compression).
+    // Training failure must never fail the upload itself.
+    let training = null;
+    if (isPdf) {
+      try {
+        training = await trainPdf(id, originalName, req.file.buffer);
+      } catch (trainErr) {
+        console.warn('PDF AI training failed:', trainErr.message);
+      }
+    }
+
+    const file = await getCloudFileById(id);
+    const whereText = inSupabase ? 'stored in Supabase Storage' : 'stored on local disk (Supabase env configured nahi hai)';
+    let message = compressed.compressed
+      ? `Compressed (${compressed.originalSize} → ${compressed.size} bytes) and ${whereText}.`
+      : `Uploaded (${compressed.size} bytes, ${whereText}).`;
+    if (training && training.status === 'trained') {
+      message += ` AI training: ${training.chars} characters learned from this PDF.`;
+    } else if (training && training.status === 'no_text') {
+      message += ' AI training: no readable text found (scanned/image PDF).';
+    }
+    return res.json({
+      success: true,
+      storage: inSupabase ? 'supabase' : 'local',
+      message,
+      compressed: compressed.compressed,
+      training,
+      file,
+    });
+  } catch (err) {
+    if (storedRef) await removeStoredFile(storedRef);
+    return res.status(500).json({ success: false, detail: err.message });
+  }
+});
+
+app.post('/api/storage/migrate-supabase', requireAuth, async (req, res) => {
+  if (!isSupabaseStorageConfigured()) {
+    return res.status(400).json({ success: false, detail: 'Supabase configured nahi hai (.env me SUPABASE_URL + service role key add karo).' });
+  }
+  const files = await getCloudFiles('');
+  let migrated = 0;
+  const skipped = [];
+  for (const file of files) {
+    if (String(file.stored_name || '').startsWith(SUPABASE_STORAGE_PREFIX)) continue;
+    const buffer = await readStoredFile(file.stored_name);
+    if (!buffer) {
+      skipped.push({ id: file.id, name: file.original_name, reason: 'file missing' });
+      continue;
+    }
+    try {
+      const isPdf = file.mime_type === 'application/pdf' || /\.pdf$/i.test(file.original_name || '');
+      let toStore = buffer;
+      let size = buffer.length;
+      if (isPdf) {
+        const compressed = await compressPdf(buffer);
+        toStore = compressed.buffer;
+        size = compressed.size;
+      }
+      const objectName = path.basename(String(file.stored_name)).replace(/[^a-z0-9._-]+/gi, '_');
+      const ref = await uploadBufferToSupabase(objectName, toStore, file.mime_type || 'application/octet-stream');
+      const ok = await updateCloudFileStorage(file.id, ref, size);
+      if (!ok) throw new Error('Database update failed.');
+      await removeStoredFile(file.stored_name);
+      migrated += 1;
+    } catch (err) {
+      skipped.push({ id: file.id, name: file.original_name, reason: err.message });
+    }
+  }
+  return res.json({
+    success: true,
+    migrated,
+    skipped,
+    message: migrated
+      ? `${migrated} existing file(s) moved to Supabase Storage (compressed).`
+      : `Koi file move nahi hui. ${skipped.length ? skipped[0].reason : 'Saari files pehle se Supabase me hain.'}`,
+  });
+});
+
+app.get('/api/storage/files', requireAuth, async (req, res) => {
+  const files = await getCloudFiles(req.query.q || '');
+  await ensureTrainingLoaded();
+  const trainingById = new Map(getTrainingStatus().files.map((f) => [Number(f.fileId), f]));
+  const filesWithTraining = files.map((f) => ({
+    ...f,
+    training: f.mime_type === 'application/pdf'
+      ? (trainingById.get(Number(f.id)) || { status: 'pending', chars: 0 })
+      : { status: 'not_applicable', chars: 0 },
+  }));
+  return res.json({
+    success: true,
+    files: filesWithTraining,
+    count: filesWithTraining.length,
+    storage: isSupabaseStorageConfigured() ? 'supabase' : 'local',
+  });
+});
+
+async function sendStoredPdf(req, res, { inline = false } = {}) {
+  const row = await getCloudFileById(req.params.id);
+  if (!row) return res.status(404).json({ success: false, detail: 'File not found.' });
+
+  const buffer = await readStoredFile(row.stored_name);
+  if (!buffer) return res.status(404).json({ success: false, detail: 'Stored file is missing.' });
+
+  res.setHeader('Content-Type', row.mime_type || 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${inline ? 'inline' : 'attachment'}; filename="download.pdf"; filename*=UTF-8''${encodeURIComponent(row.original_name)}`
+  );
+  return res.send(buffer);
+}
+
+app.get('/api/storage/files/:id/download', requireAuth, (req, res) => sendStoredPdf(req, res));
+app.get('/api/storage/files/:id/view', requireAuth, (req, res) => sendStoredPdf(req, res, { inline: true }));
+
+app.delete('/api/storage/files/:id', requireAuth, async (req, res) => {
+  const row = await getCloudFileById(req.params.id);
+  if (!row) return res.status(404).json({ success: false, detail: 'File not found.' });
+
+  await removeStoredFile(row.stored_name);
+  await deleteCloudFile(row.id);
+  await removePdfTraining(row.id);
+  return res.json({ success: true, message: 'File deleted.' });
+});
+
 // Initialize DB & Start Server
 if (require.main === module) {
   initDb()
-    .then(() => {
+    .then(async () => {
+      await loadSmtpSettings();
+      await loadImapSettings();
+      await loadAiSettings();
+      await loadKnowledge();
+      await loadTraining();
+      const startupAutoCfg = await getAutomationConfig();
+      if (startupAutoCfg.ownerUserId) await ensureUserMailLoaded(startupAutoCfg.ownerUserId);
+      startReplyAutomation({
+        getProfile: getCompanyProfile,
+        getOwnAddress: (userId) => getPublicSmtpSettings(userId).user || getSmtpSenderEmail(userId) || '',
+        sendReply: async ({ toEmail, subject, body, inReplyTo, userId }) => {
+          const result = await dispatchEmail(toEmail, subject, body, { inReplyTo, userId });
+          return { ok: result.ok, message: result.message };
+        },
+      });
       app.listen(PORT, '0.0.0.0', () => {
         console.log(`\n🚀 SAPCON Node.js Server listening on http://localhost:${PORT}`);
       });
@@ -1344,4 +2219,12 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, initDb };
+module.exports = {
+  app,
+  initDb,
+  ensureSupabaseBucket,
+  uploadBufferToSupabase,
+  storeFileBuffer,
+  removeStoredFile,
+  isSupabaseStorageConfigured,
+};

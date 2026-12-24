@@ -157,7 +157,7 @@ Website: https://www.sapconinstruments.com"""
         web_context = self.research_company(company_name)
 
         prompt = f"""
-You are Elvis Joseph, Regional Sales Manager at SAPCON Instruments Pvt. Ltd. (Indore, India).
+You are a senior sales engineer at SAPCON Instruments Pvt. Ltd. (Indore, India).
 You are writing a direct 1-to-1 business communication to {contact_person or 'the Plant Engineering & Procurement Team'} at {company_name}.
 
 CRITICAL STYLE INSTRUCTION:

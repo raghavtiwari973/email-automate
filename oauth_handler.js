@@ -286,7 +286,7 @@ function getYahooAuthorizationUrl(customRedirectUri, state = null) {
     client_id: clientId,
     redirect_uri: effectiveUri,
     response_type: 'code',
-    scope: 'openid profile email mail-w mail-r',
+    scope: 'openid profile email',
   });
   if (state) params.set('state', state);
   return `${YAHOO_AUTH_URL}?${params.toString()}`;
@@ -414,48 +414,30 @@ async function refreshYahooToken(tokenData) {
 }
 
 async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instruments', fromEmail = null }) {
-  let tokenData = await getYahooTokenData();
-  if (!tokenData || !tokenData.access_token) {
+  const yahooUser = fromEmail || (await getYahooLoggedInEmail()) || process.env.YAHOO_EMAIL;
+  const yahooPass = process.env.YAHOO_APP_PASSWORD;
+
+  if (!yahooUser || !yahooPass) {
     return {
       success: false,
-      message: 'YAHOO_AUTH_REQUIRED: Yahoo account is not connected. Please connect Yahoo in Sign In / Sign Up.',
+      message: 'YAHOO_EMAIL or YAHOO_APP_PASSWORD is not set in environment.',
     };
   }
 
-  // Check if token expired and refresh if necessary
-  if (tokenData.expiry_date && Date.now() >= tokenData.expiry_date - 60000) {
-    tokenData = await refreshYahooToken(tokenData);
-  }
-
-  const senderEmail =
-    fromEmail || tokenData.email || tokenData.preferred_username || (await getYahooLoggedInEmail());
-  if (!senderEmail || senderEmail === 'me' || !senderEmail.includes('@')) {
-    return {
-      success: false,
-      message: 'Could not resolve the connected Yahoo sender address. Please reconnect your Yahoo account.',
-    };
-  }
-
-  // 1. First attempt: Dispatch via Yahoo SMTP with XOAUTH2
   try {
-    const { clientId, clientSecret } = getYahooClientConfig();
     const transporter = nodemailer.createTransport({
       host: 'smtp.mail.yahoo.com',
       port: 465,
       secure: true,
       auth: {
-        type: 'OAuth2',
-        user: senderEmail,
-        clientId: clientId,
-        clientSecret: clientSecret,
-        accessToken: tokenData.access_token,
-        refreshToken: tokenData.refresh_token,
+        user: yahooUser,
+        pass: yahooPass,
       },
     });
 
     const isHtml = /<(?:html|body|div|p|table|br|strong|span)\b/i.test(body || '');
     const mailOptions = {
-      from: `"${fromName}" <${senderEmail}>`,
+      from: `"${fromName}" <${yahooUser}>`,
       to: toEmail,
       subject: subject,
       [isHtml ? 'html' : 'text']: body,
@@ -464,48 +446,14 @@ async function sendEmailYahoo({ toEmail, subject, body, fromName = 'SAPCON Instr
     const info = await transporter.sendMail(mailOptions);
     return {
       success: true,
-      message: `Email sent via Yahoo XOAUTH2! (Message ID: ${info.messageId || 'OK'})`,
+      message: `Email sent via Yahoo SMTP! (Message ID: ${info.messageId || 'OK'})`,
       messageId: info.messageId || null,
     };
   } catch (smtpErr) {
-    console.warn('Yahoo XOAUTH2 SMTP attempt returned:', smtpErr.message);
-
-    // 2. Second attempt: Yahoo Mail REST API endpoint
-    try {
-      const restResp = await fetch('https://mail.yahooapis.com/ws/v3/mailboxes/@.id==V1/messages', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${tokenData.access_token}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          message: {
-            to: [{ email: toEmail }],
-            subject: subject,
-            content: {
-              type: /<(?:html|body|div|p|table)\b/i.test(body || '') ? 'text/html' : 'text/plain',
-              data: body,
-            },
-          },
-        }),
-      });
-
-      if (restResp.ok) {
-        const restData = await restResp.json().catch(() => ({}));
-        return {
-          success: true,
-          message: `Email sent via Yahoo Mail API! (ID: ${restData.id || 'OK'})`,
-          messageId: restData.id || null,
-        };
-      }
-    } catch (restErr) {
-      console.warn('Yahoo REST API send failed:', restErr.message);
-    }
-
+    console.error('Yahoo SMTP dispatch error:', smtpErr.message);
     return {
       success: false,
-      message: `Yahoo dispatch error: ${smtpErr.message}. If Yahoo rejected OAuth SMTP, please ensure "mail-w" permission is enabled in Yahoo Developer Console.`,
+      message: `Yahoo dispatch error: ${smtpErr.message}`,
     };
   }
 }

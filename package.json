@@ -8,20 +8,22 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check db_auth.js && node --check oauth_handler.js && node --check email_reader.js && node --check template_renderer.js && node --check agent_engine.js && node --check sheet_manager.js",
+    "check": "node --check server.js && node --check db_auth.js && node --check oauth_handler.js && node --check email_reader.js && node --check template_renderer.js && node --check agent_engine.js && node --check sheet_manager.js && node --check smtp_sender.js && node --check imap_reader.js && node --check ai_provider.js && node --check web_knowledge.js && node --check reply_automation.js && node --check supabase_auth.js && node --check pdf_compress.js && node --check pdf_text.js && node --check training_knowledge.js",
     "test": "node --test"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.0",
+    "@clerk/clerk-sdk-node": "^4.8.0",
     "@netlify/blobs": "^9.1.6",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "googleapis": "^144.0.0",
+    "imapflow": "^2.15.1",
+    "mailparser": "^3.15.9",
     "multer": "^2.0.0",
     "nodemailer": "^10.2.0",
+    "pdf-lib": "^1.17.1",
     "serverless-http": "^4.0.0",
     "sql.js": "^1.15.0",
-    "xlsx": "^0.18.5",
-    "@clerk/clerk-sdk-node": "^4.8.0"
+    "xlsx": "^0.18.5"
   }
 }

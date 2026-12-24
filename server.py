@@ -87,12 +87,12 @@ def get_company_profile():
             pass
     return {
         "company_name": "SAPCON Instruments Pvt. Ltd.",
-        "sender_name": "Elvis Joseph",
-        "sender_designation": "Regional Manager – South India Sales",
+        "sender_name": "",
+        "sender_designation": "",
         "sender_email": os.getenv("SENDER_EMAIL", ""),
         "company_website": "https://www.sapconinstruments.com",
-        "sender_phone": "8871428228 / 0731-4757576, 75",
-        "call_to_action": "Are you open for a quick 10-minute call this week to explore this?"
+        "sender_phone": "",
+        "call_to_action": ""
     }
 
 

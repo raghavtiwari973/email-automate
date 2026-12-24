@@ -103,6 +103,8 @@ async function fetchRecentInboxEmails(limit = 10) {
 
         const headers = msgRes.data.payload?.headers || [];
         let from = '';
+        let to = '';
+        let cc = '';
         let subject = '';
         let date = '';
         let messageId = '';
@@ -112,6 +114,8 @@ async function fetchRecentInboxEmails(limit = 10) {
         for (const h of headers) {
           const name = h.name.toLowerCase();
           if (name === 'from') from = h.value;
+          else if (name === 'to') to = h.value;
+          else if (name === 'cc') cc = h.value;
           else if (name === 'subject') subject = h.value;
           else if (name === 'date') date = h.value;
           else if (name === 'message-id') messageId = h.value;
@@ -134,6 +138,8 @@ async function fetchRecentInboxEmails(limit = 10) {
           from,
           from_name: parsedFrom.name,
           from_email: parsedFrom.email,
+          to,
+          cc,
           subject: subject || '(No Subject)',
           date,
           snippet,

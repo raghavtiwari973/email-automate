@@ -79,9 +79,9 @@ function renderSapconEmail({
   forEmailCid = false,
 }) {
   const sender = senderInfo || {};
-  const sName = sender.sender_name || 'Elvis Joseph';
-  const sDesig = sender.sender_designation || 'Regional Manager – South India Sales';
-  const sPhone = sender.sender_phone || '8871428228 / 0731-4757576, 75';
+  const sName = sender.sender_name || '';
+  const sDesig = sender.sender_designation || '';
+  const sPhone = sender.sender_phone || '';
   const sWeb = sender.sender_website || 'sapconinstruments.com';
   const sWebUrl = 'https://www.sapconinstruments.com';
 
@@ -262,11 +262,11 @@ function renderSapconEmail({
           </td>
           <td class="sig-info-td">
             <div class="sig-thanks">Thanks &amp; Regards,</div>
-            <div class="sig-name">${safeName}</div>
-            <div class="sig-desig">${safeDesig}</div>
+            ${safeName ? `<div class="sig-name">${safeName}</div>` : ''}
+            ${safeDesig ? `<div class="sig-desig">${safeDesig}</div>` : ''}
             <div class="sig-company">SAPCON Instruments Pvt. Ltd.</div>
             <div class="sig-contact">
-              P: ${safePhone}<br>
+              ${safePhone ? `P: ${safePhone}<br>` : ''}
               W: <a href="${safeWebUrl}" class="sig-link" target="_blank">${safeWeb}</a>
             </div>
           </td>
