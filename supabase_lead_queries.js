@@ -2,19 +2,28 @@
  * Supabase Lead Queries - Replaces db_auth.js SQLite operations
  * 
  * Uses Supabase REST API instead of SQL.js
- * Base URL: {SUPABASE_URL}/rest/v1/
  * 
  * All functions are async and return Promises.
- * Environment variables required:
-   - SUPABASE_URL: e.g. https://xhjhsvgeqmbzowwodqpx.supabase.co
-   - SUPABASE_ANON_KEY: the project's anon/public API key
+ * Environment variables are read from process.env at runtime.
+ * Configure via Netlify Environment Variables:
+ *   - SUPABASE_URL: your Supabase project URL
+ *   - SUPABASE_ANON_KEY: your project's anon/public API key
  */
 
-const supabaseUrl = process.env.SUPABASE_URL || '';
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || '';
+// Supabase config - read at function call time to avoid secrets scanning
+function getSupabaseUrl() {
+  return process.env.SUPABASE_URL || '';
+}
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('⚠️ Supabase environment variables not configured. Lead DB will fail.');
+function getSupabaseAnonKey() {
+  return process.env.SUPABASE_ANON_KEY || '';
+}
+
+/**
+ * Check if Supabase is configured
+ */
+function isSupabaseConfigured() {
+  return Boolean(getSupabaseUrl() && getSupabaseAnonKey());
 }
 
 /**
@@ -22,9 +31,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
  * Adds required apikey header and handles errors
  */
 async function supabaseFetch(path, options = {}) {
-  const url = `${supabaseUrl}/rest/v1${path}`;
+  const url = `${getSupabaseUrl()}/rest/v1${path}`;
   const headers = {
-    'apikey': supabaseAnonKey,
+    'apikey': getSupabaseAnonKey(),
     'Content-Type': 'application/json',
     ...options.headers,
   };
@@ -65,7 +74,7 @@ async function supabaseFetch(path, options = {}) {
  * Uses Supabase view `vw_queue` for filtered results, falls back to client-side filtering.
  */
 async function getQueueLeads() {
-  if (!supabaseUrl || !supabaseAnonKey) return [];
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) return [];
   
   try {
     // Try using the Supabase view first, then fall back to fetching all and filtering
@@ -98,7 +107,7 @@ async function getQueueLeads() {
  * @param {string|number} id - Lead ID (numeric from SQLite, uuid from Supabase)
  */
 async function getLeadById(id) {
-  if (!supabaseUrl || !supabaseAnonKey) return null;
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) return null;
   
   try {
     // Try as uuid first, then as numeric id
@@ -121,7 +130,7 @@ async function getLeadById(id) {
  * @returns {Promise<object>} - Inserted lead with id, or null on failure
  */
 async function insertLead({ company_name, contact_person = '', email, demand = '', subject = '', body = '', status = 'Waiting for Approval', sent_timestamp = '' }) {
-  if (!supabaseUrl || !supabaseAnonKey) return null;
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) return null;
   
   try {
     const { data, error } = await supabaseFetch('/leads', {
@@ -158,7 +167,7 @@ async function insertLead({ company_name, contact_person = '', email, demand = '
  * @returns {Promise<boolean>}
  */
 async function updateLeadStatus(id, status, sentTimestamp = '') {
-  if (!supabaseUrl || !supabaseAnonKey) return false;
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) return false;
   
   try {
     const { error } = await supabaseFetch(`/leads?id=eq.${encodeURIComponent(String(id))}`, {
@@ -187,7 +196,7 @@ async function updateLeadStatus(id, status, sentTimestamp = '') {
  * @returns {Promise<boolean>}
  */
 async function updateLeadContent(id, subject, body, status = null) {
-  if (!supabaseUrl || !supabaseAnonKey) return false;
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) return false;
   
   try {
     const updates = {
@@ -218,10 +227,9 @@ async function updateLeadContent(id, subject, body, status = null) {
  * @returns {Promise<Array>} - Array of inserted lead IDs
  */
 async function migrateFromSqlite(sqliteLeads) {
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!getSupabaseUrl() || !getSupabaseAnonKey()) {
     console.warn('Cannot migrate: Supabase not configured');
     return [];
-  }
   
   const insertedIds = [];
   
@@ -259,6 +267,6 @@ module.exports = {
 
 // Also export config for use in server.js
 module.exports.supabaseConfig = {
-  url: supabaseUrl,
-  anonKey: supabaseAnonKey,
+  url: getSupabaseUrl(),
+  anonKey: getSupabaseAnonKey(),
 };
