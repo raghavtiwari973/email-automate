@@ -157,6 +157,8 @@ const {
   updateCloudFileStorage,
 } = require('./db_auth');
 
+const { supabaseFetch, getQueueLeads: supabaseGetQueueLeads, insertLead, updateLeadStatus, updateLeadContent, migrateFromSqlite } = require('./supabase_lead_queries');
+
 const ROOT = __dirname;
 const isServerlessEnv = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const PROFILE_PATH = path.join(ROOT, 'company_profile.json');
@@ -990,7 +992,7 @@ app.get('/api/leads', requireAuth, async (req, res) => {
   return res.json({
     success: true,
     leads: leadsList,
-    queue: (await getQueueLeads()).map(leadToQueueItem),
+    queue: (await supabaseGetQueueLeads()).map(leadToQueueItem),
     company_name: profile.company_name || 'SAPCON Instruments',
   });
 });
@@ -1253,7 +1255,7 @@ app.post('/api/submit_manual', requireAuth, upload.none(), async (req, res) => {
 });
 
 app.post('/api/queue/approve_all', requireAuth, async (req, res) => {
-  const pending = await getQueueLeads();
+  const pending = await supabaseGetQueueLeads();
   if (pending.length === 0) {
     return res.json({ success: true, sent_count: 0, failed_count: 0, remaining: 0, message: 'Queue is empty.' });
   }
@@ -1288,7 +1290,7 @@ app.post('/api/queue/approve_all', requireAuth, async (req, res) => {
     }
   }
 
-  const remaining = (await getQueueLeads()).length;
+  const remaining = (await supabaseGetQueueLeads()).length;
   const success = sentCount > 0 || failedCount === 0;
 
   return res.status(success ? 200 : 502).json({
@@ -1344,7 +1346,7 @@ app.post('/api/approve_send', requireAuth, upload.none(), async (req, res) => {
   return res.json({
     success: true,
     message: `Approved & sent to ${targetEmail}!`,
-    remaining_in_queue: (await getQueueLeads()).length,
+    remaining_in_queue: (await supabaseGetQueueLeads()).length,
   });
 });
 
