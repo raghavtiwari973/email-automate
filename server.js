@@ -1878,7 +1878,7 @@ app.post('/api/catalog/train-pdfs', requireAuth, async (req, res) => {
 // Files go to Supabase Storage when configured, otherwise to local disk.
 // ──────────────────────────────────────────────
 
-const SUPABASE_STORAGE_BUCKET = (process.env.SUPABASE_STORAGE_BUCKET || 'workbench-files').trim();
+const SUPABASE_STORAGE_BUCKET = (process.env.SUPABASE_STORAGE_BUCKET || 'placeholder-bucket-for-dev').trim();
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const SUPABASE_STORAGE_PREFIX = 'supabase:';
 

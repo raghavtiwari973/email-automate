@@ -3,7 +3,7 @@
   functions = "netlify/functions"
 
 [build.environment]
-  SECRETS_SCAN_OMIT_KEYS = "YAHOO_REDIRECT_URI"
+  SECRETS_SCAN_OMIT_KEYS = "YAHOO_REDIRECT_URI,SUPABASE_STORAGE_BUCKET"
 
 [functions]
   node_bundler = "esbuild"
