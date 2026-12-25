@@ -413,69 +413,129 @@ async function destroySession() {
 // Settings
 // ──────────────────────────────────────────────
 
+async function supabaseSettingsFetch(path, options = {}) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  try {
+    const resp = await fetch(`${url}/rest/v1${path}`, {
+      ...options,
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+    });
+    if (!resp.ok) return null;
+    const text = await resp.text();
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    console.warn('supabaseSettingsFetch failed:', err.message);
+    return null;
+  }
+}
+
 async function setSetting(key, value) {
   await initDb();
-  if (!db) return false;
-  try {
-    const valStr = typeof value === 'string' ? value : JSON.stringify(value);
-    db.run(
-      'INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP',
-      [key, valStr]
-    );
-    await saveDb();
-    return true;
-  } catch (err) {
-    console.warn(`setSetting(${key}) failed:`, err.message);
-    return false;
+  const valStr = typeof value === 'string' ? value : JSON.stringify(value);
+  let ok = false;
+  if (db) {
+    try {
+      db.run(
+        'INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP',
+        [key, valStr]
+      );
+      await saveDb();
+      ok = true;
+    } catch (err) {
+      console.warn(`setSetting(${key}) failed:`, err.message);
+    }
   }
+  await supabaseSettingsFetch('/app_settings?on_conflict=key', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ key, value: valStr, updated_at: new Date().toISOString() }),
+  });
+  return ok || Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY);
 }
 
 async function getSetting(key) {
   await initDb();
-  if (!db) return null;
-  try {
-    const stmt = db.prepare('SELECT value FROM app_settings WHERE key = ?');
-    stmt.bind([key]);
-    if (stmt.step()) {
-      const row = stmt.getAsObject();
-      stmt.free();
-      return row.value;
+  if (db) {
+    try {
+      const stmt = db.prepare('SELECT value FROM app_settings WHERE key = ?');
+      stmt.bind([key]);
+      if (stmt.step()) {
+        const row = stmt.getAsObject();
+        stmt.free();
+        if (row.value !== undefined && row.value !== null) return row.value;
+      } else {
+        stmt.free();
+      }
+    } catch (err) {
+      console.warn(`getSetting(${key}) failed:`, err.message);
     }
-    stmt.free();
-    return null;
-  } catch (err) {
-    console.warn(`getSetting(${key}) failed:`, err.message);
-    return null;
   }
+  const rows = await supabaseSettingsFetch(`/app_settings?key=eq.${encodeURIComponent(key)}&select=value&limit=1`);
+  if (Array.isArray(rows) && rows.length > 0 && rows[0].value !== undefined) {
+    if (db) {
+      try {
+        db.run(
+          'INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP',
+          [key, rows[0].value]
+        );
+        await saveDb();
+      } catch (_) {}
+    }
+    return rows[0].value;
+  }
+  return null;
 }
 
 async function getSettingsByPrefix(prefix) {
   await initDb();
-  if (!db) return [];
-  try {
-    const stmt = db.prepare('SELECT key, value FROM app_settings WHERE key LIKE ?');
-    stmt.bind([`${String(prefix || '')}%`]);
-    const rows = [];
-    while (stmt.step()) rows.push(stmt.getAsObject());
-    stmt.free();
-    return rows;
-  } catch (err) {
-    console.warn(`getSettingsByPrefix(${prefix}) failed:`, err.message);
-    return [];
+  const map = new Map();
+  if (db) {
+    try {
+      const stmt = db.prepare('SELECT key, value FROM app_settings WHERE key LIKE ?');
+      stmt.bind([`${String(prefix || '')}%`]);
+      while (stmt.step()) {
+        const row = stmt.getAsObject();
+        map.set(row.key, row.value);
+      }
+      stmt.free();
+    } catch (err) {
+      console.warn(`getSettingsByPrefix(${prefix}) failed:`, err.message);
+    }
   }
+  const remote = await supabaseSettingsFetch(`/app_settings?key=like.${encodeURIComponent(String(prefix || '') + '*')}&select=key,value`);
+  if (Array.isArray(remote)) {
+    for (const row of remote) {
+      if (row && row.key && !map.has(row.key)) {
+        map.set(row.key, row.value);
+      }
+    }
+  }
+  return Array.from(map.entries()).map(([key, value]) => ({ key, value }));
 }
 
 async function deleteSetting(key) {
   await initDb();
-  if (!db) return false;
-  try {
-    db.run('DELETE FROM app_settings WHERE key = ?', [key]);
-    await saveDb();
-    return true;
-  } catch (err) {
-    console.warn(`deleteSetting(${key}) failed:`, err.message);
-    return false;
+  let ok = false;
+  if (db) {
+    try {
+      db.run('DELETE FROM app_settings WHERE key = ?', [key]);
+      await saveDb();
+      ok = true;
+    } catch (err) {
+      console.warn(`deleteSetting(${key}) failed:`, err.message);
+    }
   }
+  await supabaseSettingsFetch(`/app_settings?key=eq.${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+  });
+  return ok || Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY);
 }
 
 // ──────────────────────────────────────────────
