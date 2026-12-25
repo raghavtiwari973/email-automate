@@ -127,35 +127,7 @@ const { compressPdf } = require('./pdf_compress');
 
 const { fetchRecentInboxEmails } = require('./email_reader');
 
-const {
-  initDb,
-  registerUser,
-  authenticateUser,
-  getUserByEmail,
-  upsertGoogleUser,
-  createSession,
-  getSessionUser,
-  destroySession,
-  setSetting,
-  getSetting,
-  getAllLeads,
-  getLeadById,
-  getQueueLeads,
-  insertLead,
-  updateLeadStatus,
-  updateLeadContent,
-  deleteLead,
-  getReplyQueue,
-  getReplyById,
-  updateReplyDraft,
-  setReplyStatus,
-  deleteReply,
-  insertCloudFile,
-  getCloudFiles,
-  getCloudFileById,
-  deleteCloudFile,
-  updateCloudFileStorage,
-const { initDb, registerUser, authenticateUser, getUserByEmail, upsertGoogleUser, createSession, getSessionUser, destroySession, setSetting, getSetting, getSettingsByPrefix, deleteSetting, getAllLeads, getCloudFiles, getCloudFileById, deleteCloudFile, updateCloudFileStorage, insertReplyDraft, getReplyQueue, getReplyById, findReplyByMessageId, updateReplyDraft, setReplyStatus, deleteReply } = require('./db_auth');
+const { initDb, registerUser, authenticateUser, getUserByEmail, upsertGoogleUser, createSession, getSessionUser, destroySession, setSetting, getSetting, getSettingsByPrefix, deleteSetting, getAllLeads, getLeadById, getQueueLeads, deleteLead, insertCloudFile, getCloudFiles, getCloudFileById, deleteCloudFile, updateCloudFileStorage, insertReplyDraft, getReplyQueue, getReplyById, findReplyByMessageId, updateReplyDraft, setReplyStatus, deleteReply } = require('./db_auth');
 
 // Lead functions come from Supabase module (replaces SQLite db_auth operations)
 const { supabaseFetch, getQueueLeads: supabaseGetQueueLeads, insertLead, updateLeadStatus, updateLeadContent, migrateFromSqlite } = require('./supabase_lead_queries');

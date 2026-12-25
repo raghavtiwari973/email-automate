@@ -230,6 +230,7 @@ async function migrateFromSqlite(sqliteLeads) {
   if (!getSupabaseUrl() || !getSupabaseAnonKey()) {
     console.warn('Cannot migrate: Supabase not configured');
     return [];
+  }
   
   const insertedIds = [];
   
