@@ -75,6 +75,7 @@ const {
 
 const {
   loadImapSettings,
+  ensureUserImapLoaded,
   isImapConfigured,
   getPublicImapSettings,
   saveImapSettings,
@@ -1562,7 +1563,8 @@ app.post('/api/settings/smtp/test', requireAuth, async (req, res) => {
 // IMAP settings (inbox reading with an app password)
 // ──────────────────────────────────────────────
 
-app.get('/api/settings/imap', requireAuth, (req, res) => {
+app.get('/api/settings/imap', requireAuth, async (req, res) => {
+  await ensureUserImapLoaded(req.user.id);
   return res.json({ success: true, imap: getPublicImapSettings(req.user.id) });
 });
 
@@ -1580,6 +1582,7 @@ app.delete('/api/settings/imap', requireAuth, async (req, res) => {
 });
 
 app.post('/api/settings/imap/test', requireAuth, async (req, res) => {
+  await ensureUserImapLoaded(req.user.id);
   const result = await testImapConnection(req.user.id);
   if (!result.success) {
     return res.status(400).json({ success: false, detail: result.message });

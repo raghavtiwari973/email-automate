@@ -25,11 +25,11 @@ function imapKey(userId) {
   return userId ? `${SETTING_KEY}:u${userId}` : SETTING_KEY;
 }
 
-/** The user's own saved record, falling back to the shared/global one. */
+/** The user's own saved record. When userId is given, strictly isolated to that user. */
 function storedConfig(userId = null) {
   if (userId) {
     const rec = _userConfigs.get(Number(userId));
-    if (normalizeConfig(rec)) return rec;
+    return normalizeConfig(rec) ? rec : null;
   }
   if (normalizeConfig(_dbConfig)) return _dbConfig;
   // Single-user installs save settings per user (imap_config:u<id>) with no
@@ -120,8 +120,18 @@ async function loadImapSettings(userId = null) {
   }
 }
 
+async function ensureUserImapLoaded(userId) {
+  if (!userId) return;
+  const uid = Number(userId);
+  if (_userConfigs.has(uid)) return;
+  await loadImapSettings(uid);
+}
+
 function getImapConfig(userId = null) {
-  return normalizeConfig(storedConfig(userId)) || getEnvConfig() || deriveImapFromSmtp(userId);
+  if (userId) {
+    return normalizeConfig(storedConfig(userId)) || deriveImapFromSmtp(userId);
+  }
+  return normalizeConfig(storedConfig(null)) || getEnvConfig() || deriveImapFromSmtp(null);
 }
 
 /**
@@ -567,6 +577,7 @@ async function _fetchRecentImapEmails(limit = 10, userId = null) {
 
 module.exports = {
   loadImapSettings,
+  ensureUserImapLoaded,
   getImapConfig,
   isImapConfigured,
   getPublicImapSettings,
