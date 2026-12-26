@@ -64,6 +64,7 @@ const {
 
 const {
   loadSmtpSettings,
+  ensureUserSmtpLoaded,
   isSmtpConfigured,
   getSmtpSenderEmail,
   getPublicSmtpSettings,
@@ -1520,7 +1521,8 @@ app.post('/api/profile', requireAuth, (req, res) => {
 // SMTP settings (app password) from the Settings UI
 // ──────────────────────────────────────────────
 
-app.get('/api/settings/smtp', requireAuth, (req, res) => {
+app.get('/api/settings/smtp', requireAuth, async (req, res) => {
+  await ensureUserSmtpLoaded(req.user.id);
   return res.json({ success: true, smtp: getPublicSmtpSettings(req.user.id) });
 });
 
@@ -1538,6 +1540,7 @@ app.delete('/api/settings/smtp', requireAuth, async (req, res) => {
 });
 
 app.post('/api/settings/smtp/test', requireAuth, async (req, res) => {
+  await ensureUserSmtpLoaded(req.user.id);
   const cfg = getPublicSmtpSettings(req.user.id);
   const to = String((req.body && req.body.to) || cfg.fromEmail || cfg.user || '').trim();
   if (!isValidEmail(to)) {

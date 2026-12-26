@@ -21,11 +21,11 @@ function smtpKey(userId) {
   return userId ? `${SETTING_KEY}:u${userId}` : SETTING_KEY;
 }
 
-/** The user's own saved record, falling back to the shared/global one. */
+/** The user's own saved record. When userId is given, strictly isolated to that user. */
 function storedConfig(userId = null) {
   if (userId) {
     const rec = _userConfigs.get(Number(userId));
-    if (normalizeConfig(rec)) return rec;
+    return normalizeConfig(rec) ? rec : null;
   }
   if (normalizeConfig(_dbConfig)) return _dbConfig;
   // Background jobs run without a user id; with exactly one loaded user
@@ -158,8 +158,18 @@ async function loadSmtpSettings(userId = null) {
   }
 }
 
+async function ensureUserSmtpLoaded(userId) {
+  if (!userId) return;
+  const uid = Number(userId);
+  if (_userConfigs.has(uid)) return;
+  await loadSmtpSettings(uid);
+}
+
 function getSmtpConfig(userId = null) {
-  return normalizeConfig(storedConfig(userId)) || getEnvConfig();
+  if (userId) {
+    return normalizeConfig(storedConfig(userId));
+  }
+  return normalizeConfig(storedConfig(null)) || getEnvConfig();
 }
 
 function isSmtpConfigured(userId = null) {
@@ -266,6 +276,7 @@ async function clearSmtpSettings(userId = null) {
 }
 
 async function sendEmailSmtp({ toEmail, subject, body, fromName = null, inReplyTo = null, references = null, userId = null }) {
+  if (userId) await ensureUserSmtpLoaded(userId);
   const cfg = getSmtpConfig(userId);
   if (!cfg) {
     return {
@@ -324,6 +335,7 @@ async function sendEmailSmtp({ toEmail, subject, body, fromName = null, inReplyT
 
 module.exports = {
   loadSmtpSettings,
+  ensureUserSmtpLoaded,
   resolveSmtpHost,
   getSmtpConfig,
   isSmtpConfigured,
